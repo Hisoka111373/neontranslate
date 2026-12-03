@@ -1,22 +1,29 @@
 package com.apkscode.neontranslate.ui
 
+import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.apkscode.neontranslate.ai.LocalModelInfo
+import com.apkscode.neontranslate.ai.LocalModels
 import com.apkscode.neontranslate.data.LanguageDetector
 import com.apkscode.neontranslate.data.Languages
 import com.apkscode.neontranslate.data.TranslationEngine
 import com.apkscode.neontranslate.data.TranslationMode
 import com.apkscode.neontranslate.data.TranslationProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 data class HistoryItem(
     val id: Long,
@@ -26,6 +33,29 @@ data class HistoryItem(
     val output: String,
     val provider: TranslationProvider,
 )
+
+data class ModelUi(
+    val id: String,
+    val name: String,
+    val description: String,
+    val badge: String,
+    val size: String,
+    val installed: Boolean,
+    val selected: Boolean,
+    val catalog: Boolean,
+    val path: String? = null,
+)
+
+data class ModelDownload(
+    val modelId: String,
+    val name: String,
+    val downloaded: Long,
+    val total: Long,
+    val error: String? = null,
+) {
+    val fraction: Float
+        get() = if (total > 0) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
+}
 
 data class TranslateUiState(
     val input: String = "",
@@ -42,13 +72,83 @@ data class TranslateUiState(
     val error: String? = null,
     val history: List<HistoryItem> = emptyList(),
     val detectedPreview: String = "",
+    val hasLocalModel: Boolean = false,
+    val activeModelName: String = "",
+    val models: List<ModelUi> = emptyList(),
+    val download: ModelDownload? = null,
+    val importing: Boolean = false,
 )
 
-class TranslateViewModel : ViewModel() {
+class TranslateViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(TranslateUiState())
     val uiState: StateFlow<TranslateUiState> = _uiState.asStateFlow()
 
     private var nextId = 0L
+    private var downloadJob: Job? = null
+    private val prefs = application.getSharedPreferences("neontranslate", Context.MODE_PRIVATE)
+
+    init {
+        val source = prefs.getString("source", "auto") ?: "auto"
+        val target = prefs.getString("target", "es") ?: "es"
+        val mode = runCatching {
+            TranslationMode.valueOf(prefs.getString("mode", TranslationMode.AUTO.name)!!)
+        }.getOrDefault(TranslationMode.AUTO)
+        _uiState.update {
+            it.copy(
+                source = if (Languages.isSupported(source)) source else "auto",
+                target = if (Languages.isSupported(target) && target != "auto") target else "es",
+                mode = mode,
+            )
+        }
+        refreshModels()
+    }
+
+    fun refreshModels() {
+        val context = getApplication<Application>()
+        val active = LocalModels.activeModel(context)
+        val installed = LocalModels.installed(context)
+        val catalogFiles = LocalModels.catalog.map { LocalModels.fileFor(context, it).absolutePath }.toSet()
+        val models = buildList {
+            LocalModels.catalog.forEach { info ->
+                val file = LocalModels.fileFor(context, info)
+                add(
+                    ModelUi(
+                        id = info.id,
+                        name = info.name,
+                        description = info.description,
+                        badge = info.badge,
+                        size = LocalModels.humanSize(info.sizeBytes),
+                        installed = LocalModels.isInstalled(context, info),
+                        selected = active?.absolutePath == file.absolutePath,
+                        catalog = true,
+                        path = file.absolutePath,
+                    ),
+                )
+            }
+            installed.filterNot { it.absolutePath in catalogFiles }.forEach { file ->
+                add(
+                    ModelUi(
+                        id = "file:" + file.absolutePath,
+                        name = LocalModels.nameFor(context, file),
+                        description = "Modelo importado desde el almacenamiento.",
+                        badge = "IMPORTADO",
+                        size = LocalModels.humanSize(file.length()),
+                        installed = true,
+                        selected = active?.absolutePath == file.absolutePath,
+                        catalog = false,
+                        path = file.absolutePath,
+                    ),
+                )
+            }
+        }
+        _uiState.update { state ->
+            state.copy(
+                models = models,
+                hasLocalModel = active != null,
+                activeModelName = active?.let { LocalModels.nameFor(context, it) } ?: "",
+            )
+        }
+    }
 
     fun onInput(value: String) {
         _uiState.update { state ->
@@ -62,15 +162,18 @@ class TranslateViewModel : ViewModel() {
     }
 
     fun onSource(code: String) {
+        prefs.edit().putString("source", code).apply()
         _uiState.update { it.copy(source = code) }
     }
 
     fun onTarget(code: String) {
         if (code == "auto") return
+        prefs.edit().putString("target", code).apply()
         _uiState.update { it.copy(target = code) }
     }
 
     fun onMode(mode: TranslationMode) {
+        prefs.edit().putString("mode", mode.name).apply()
         _uiState.update { it.copy(mode = mode) }
     }
 
@@ -118,6 +221,9 @@ class TranslateViewModel : ViewModel() {
                     translated.isBlank() -> "SIN RESULTADO"
                     else -> "LISTO • ${result.provider.label}"
                 }
+                if (result.error?.contains("modelo de IA local", ignoreCase = true) == true) {
+                    refreshModels()
+                }
                 _uiState.update { state ->
                     state.copy(
                         busy = false,
@@ -152,6 +258,120 @@ class TranslateViewModel : ViewModel() {
                         output = "",
                         error = message,
                         status = "ERROR: $message",
+                    )
+                }
+            }
+        }
+    }
+
+    fun downloadModel(modelId: String) {
+        if (downloadJob?.isActive == true) return
+        val context = getApplication<Application>()
+        val info = LocalModels.catalog.firstOrNull { it.id == modelId } ?: return
+        downloadJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    download = ModelDownload(info.id, info.name, 0, info.sizeBytes),
+                    status = "DESCARGANDO ${info.name.uppercase()}...",
+                )
+            }
+            var lastReported = 0L
+            try {
+                LocalModels.download(context, info) { downloaded, total ->
+                    val now = System.currentTimeMillis()
+                    val finished = total > 0 && downloaded >= total
+                    if (finished || downloaded - lastReported >= 1_000_000L || lastReported == 0L) {
+                        lastReported = downloaded
+                        _uiState.update { state ->
+                            state.copy(
+                                download = state.download?.copy(
+                                    downloaded = downloaded,
+                                    total = total,
+                                ),
+                            )
+                        }
+                    }
+                }
+                refreshModels()
+                _uiState.update {
+                    it.copy(
+                        download = null,
+                        status = "MODELO LISTO • ${info.name.uppercase()}",
+                        note = "Ya puedes traducir sin conexión con IA LOCAL.",
+                    )
+                }
+            } catch (e: CancellationException) {
+                _uiState.update { it.copy(download = null, status = "DESCARGA CANCELADA") }
+                throw e
+            } catch (e: Exception) {
+                val message = e.message?.takeIf { it.isNotBlank() } ?: "No se pudo descargar el modelo."
+                _uiState.update {
+                    it.copy(
+                        download = it.download?.copy(error = message),
+                        status = "ERROR: $message",
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        _uiState.update { it.copy(download = null, status = "DESCARGA CANCELADA") }
+    }
+
+    fun dismissDownloadError() {
+        _uiState.update { it.copy(download = null) }
+    }
+
+    fun selectModel(modelId: String) {
+        val context = getApplication<Application>()
+        if (modelId.startsWith("file:")) {
+            val file = File(modelId.removePrefix("file:"))
+            if (file.isFile) LocalModels.setSelectedFile(context, file)
+        } else {
+            LocalModels.catalog.firstOrNull { it.id == modelId }?.let {
+                LocalModels.setSelected(context, it)
+            }
+        }
+        refreshModels()
+    }
+
+    fun deleteModel(modelId: String) {
+        val context = getApplication<Application>()
+        val file = if (modelId.startsWith("file:")) {
+            File(modelId.removePrefix("file:"))
+        } else {
+            LocalModels.catalog.firstOrNull { it.id == modelId }?.let { LocalModels.fileFor(context, it) }
+        } ?: return
+        if (LocalModels.delete(context, file)) {
+            refreshModels()
+            _uiState.update { it.copy(status = "MODELO BORRADO") }
+        } else {
+            _uiState.update { it.copy(error = "No se pudo borrar el modelo.") }
+        }
+    }
+
+    fun importModel(uri: Uri) {
+        val context = getApplication<Application>()
+        viewModelScope.launch {
+            _uiState.update { it.copy(importing = true, error = null) }
+            try {
+                val file = LocalModels.importFromUri(context, uri)
+                LocalModels.setSelectedFile(context, file)
+                refreshModels()
+                _uiState.update {
+                    it.copy(
+                        importing = false,
+                        status = "MODELO IMPORTADO • ${LocalModels.nameFor(context, file).uppercase()}",
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        importing = false,
+                        error = e.message ?: "No se pudo importar el modelo.",
                     )
                 }
             }
