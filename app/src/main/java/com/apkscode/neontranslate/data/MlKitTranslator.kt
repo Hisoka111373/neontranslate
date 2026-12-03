@@ -5,8 +5,11 @@ import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -20,6 +23,8 @@ import kotlin.coroutines.resumeWithException
 object MlKitTranslator {
 
     private val languageIdentifier by lazy { LanguageIdentification.getClient() }
+    private val translators = HashMap<String, Translator>()
+    private val translateLock = Mutex()
 
     fun supports(code: String): Boolean =
         code != "auto" && TranslateLanguage.fromLanguageTag(code) != null
@@ -45,14 +50,17 @@ object MlKitTranslator {
         val targetLanguage = TranslateLanguage.fromLanguageTag(target) ?: return null
         if (sourceLanguage == targetLanguage) return text
 
-        val translator = runCatching {
-            Translation.getClient(
-                TranslatorOptions.Builder()
-                    .setSourceLanguage(sourceLanguage)
-                    .setTargetLanguage(targetLanguage)
-                    .build(),
-            )
-        }.getOrNull() ?: return null
+        val key = "$sourceLanguage>$targetLanguage"
+        val translator = translateLock.withLock {
+            translators[key] ?: runCatching {
+                Translation.getClient(
+                    TranslatorOptions.Builder()
+                        .setSourceLanguage(sourceLanguage)
+                        .setTargetLanguage(targetLanguage)
+                        .build(),
+                )
+            }.getOrNull()?.also { translators[key] = it }
+        } ?: return null
 
         return try {
             if (allowDownload) {
@@ -73,9 +81,16 @@ object MlKitTranslator {
                 null
             }
             translated?.takeIf { it.isNotBlank() }
-        } finally {
-            runCatching { translator.close() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
+    }
+
+    fun closeAll() {
+        translators.values.forEach { runCatching { it.close() } }
+        translators.clear()
     }
 
     private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->

@@ -1,9 +1,12 @@
 package com.apkscode.neontranslate.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,12 +27,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -92,6 +98,22 @@ fun TranslateScreen(vm: TranslateViewModel) {
     val state by vm.uiState.collectAsState()
     val context = LocalContext.current
     var showModels by remember { mutableStateOf(false) }
+    val micPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) vm.startVoiceInput(context) else vm.onVoicePermissionDenied()
+    }
+    val requestMic = {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            vm.startVoiceInput(context)
+        } else {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     if (showModels) {
         ModelSheet(
@@ -227,6 +249,18 @@ fun TranslateScreen(vm: TranslateViewModel) {
                 },
                 minLines = 5,
                 textStyle = NeonMono,
+                trailingIcon = {
+                    IconButton(
+                        onClick = requestMic,
+                        enabled = !state.busy && !state.listening,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = "Dictar",
+                            tint = if (state.listening) NeonGreen else NeonMagenta,
+                        )
+                    }
+                },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 supportingText = {
                     Row(
@@ -263,6 +297,71 @@ fun TranslateScreen(vm: TranslateViewModel) {
                 Text(
                     text = if (state.busy) "TRADUCIENDO..." else "TRADUCIR",
                     style = NeonMono.copy(fontWeight = FontWeight.Bold),
+                )
+            }
+
+            OutlinedButton(
+                onClick = requestMic,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !state.busy && !state.listening,
+                border = BorderStroke(1.dp, NeonGreen),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonGreen),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = if (state.listening) "ESCUCHANDO..." else "HABLAR Y TRADUCIR",
+                    style = NeonMono.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        if (state.speaking) vm.stopSpeaking() else vm.speak(context)
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = state.speaking || state.output.isNotBlank(),
+                    border = BorderStroke(1.dp, NeonCyan),
+                ) {
+                    Icon(
+                        imageVector = if (state.speaking) {
+                            Icons.Rounded.Stop
+                        } else {
+                            Icons.AutoMirrored.Rounded.VolumeUp
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = if (state.speaking) "DETENER" else "ESCUCHAR",
+                        style = NeonMono.copy(fontSize = 10.sp),
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+                OutlinedButton(
+                    onClick = vm::toggleAutoSpeak,
+                    modifier = Modifier.weight(1f),
+                    border = BorderStroke(1.dp, NeonMagenta),
+                ) {
+                    Text(
+                        text = "AUTO-VOZ: ${if (state.autoSpeak) "SÍ" else "NO"}",
+                        style = NeonMono.copy(fontSize = 10.sp, color = NeonMagenta),
+                    )
+                }
+            }
+
+            state.voiceError?.let { message ->
+                Text(
+                    text = "VOZ: $message",
+                    style = NeonMono.copy(color = NeonDanger, fontSize = 11.sp),
                 )
             }
 
@@ -695,6 +794,11 @@ private fun ModelSheet(
                 text = "La IA local funciona en cualquier Android 8+. ML Kit y el traductor " +
                     "del sistema se usan solos cuando el dispositivo los tiene. EN LÍNEA no " +
                     "necesita descargar nada.",
+                style = NeonMono.copy(color = NeonDim, fontSize = 10.sp),
+            )
+            Text(
+                text = "El dictado y la lectura en voz alta usan los servicios de voz del " +
+                    "sistema: no agrandan el APK y dependen de las voces instaladas.",
                 style = NeonMono.copy(color = NeonDim, fontSize = 10.sp),
             )
         }

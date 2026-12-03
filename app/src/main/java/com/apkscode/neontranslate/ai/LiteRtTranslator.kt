@@ -47,7 +47,7 @@ object LiteRtTranslator {
             .find(file.name)?.groupValues?.get(1)?.toIntOrNull()
             ?.coerceIn(512, 4096)
             ?: 2048
-        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
         val config = EngineConfig(
             modelPath = file.absolutePath,
             backend = Backend.CPU(threads),
@@ -61,6 +61,12 @@ object LiteRtTranslator {
         return created
     }
 
+    suspend fun warmUp(context: Context, file: File) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            engineFor(context.applicationContext, file)
+        }
+    }
+
     suspend fun translate(
         context: Context,
         file: File,
@@ -71,9 +77,9 @@ object LiteRtTranslator {
         mutex.withLock {
             val target = Languages.promptName(targetCode)
             val system = if (sourceCode == "auto") {
-                "Translate to $target. Detect the source language automatically."
+                "Translate to $target. Detect the source language. Reply only with the translation."
             } else {
-                "Translate from ${Languages.promptName(sourceCode)} to $target."
+                "Translate from ${Languages.promptName(sourceCode)} to $target. Reply only with the translation."
             }
             val engine = try {
                 engineFor(context, file)
@@ -83,13 +89,13 @@ object LiteRtTranslator {
 
             val chunks = chunk(text)
             val pieces = chunks.map { part ->
-                val maxOut = (part.length + 48).coerceIn(96, 512)
+                val maxOut = (part.length + 32).coerceIn(64, 384)
                 val config = ConversationConfig(
                     systemInstruction = Contents.of(system),
                     initialMessages = emptyList(),
                     samplerConfig = SamplerConfig(
-                        topK = 10,
-                        topP = 0.95,
+                        topK = 1,
+                        topP = 1.0,
                         temperature = 0.1,
                         seed = 42,
                     ),

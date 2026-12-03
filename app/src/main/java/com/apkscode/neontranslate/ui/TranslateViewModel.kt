@@ -6,9 +6,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.apkscode.neontranslate.ai.LiteRtTranslator
 import com.apkscode.neontranslate.ai.LocalModelInfo
 import com.apkscode.neontranslate.ai.LocalModels
 import com.apkscode.neontranslate.data.LanguageDetector
@@ -16,7 +21,9 @@ import com.apkscode.neontranslate.data.Languages
 import com.apkscode.neontranslate.data.TranslationEngine
 import com.apkscode.neontranslate.data.TranslationMode
 import com.apkscode.neontranslate.data.TranslationProvider
+import com.apkscode.neontranslate.voice.VoiceSpeaker
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Locale
 
 data class HistoryItem(
     val id: Long,
@@ -77,6 +85,10 @@ data class TranslateUiState(
     val models: List<ModelUi> = emptyList(),
     val download: ModelDownload? = null,
     val importing: Boolean = false,
+    val speaking: Boolean = false,
+    val listening: Boolean = false,
+    val autoSpeak: Boolean = false,
+    val voiceError: String? = null,
 )
 
 class TranslateViewModel(application: Application) : AndroidViewModel(application) {
@@ -86,6 +98,9 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
     private var nextId = 0L
     private var downloadJob: Job? = null
     private val prefs = application.getSharedPreferences("neontranslate", Context.MODE_PRIVATE)
+    private var voiceSpeaker: VoiceSpeaker? = null
+    private var recognizer: SpeechRecognizer? = null
+    private var voiceSpeakPending = false
 
     init {
         val source = prefs.getString("source", "auto") ?: "auto"
@@ -93,14 +108,17 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
         val mode = runCatching {
             TranslationMode.valueOf(prefs.getString("mode", TranslationMode.AUTO.name)!!)
         }.getOrDefault(TranslationMode.AUTO)
+        val autoSpeak = prefs.getBoolean("auto_speak", false)
         _uiState.update {
             it.copy(
                 source = if (Languages.isSupported(source)) source else "auto",
                 target = if (Languages.isSupported(target) && target != "auto") target else "es",
                 mode = mode,
+                autoSpeak = autoSpeak,
             )
         }
         refreshModels()
+        if (mode == TranslationMode.LOCAL_AI) warmUpModel()
     }
 
     fun refreshModels() {
@@ -175,6 +193,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
     fun onMode(mode: TranslationMode) {
         prefs.edit().putString("mode", mode.name).apply()
         _uiState.update { it.copy(mode = mode) }
+        if (mode == TranslationMode.LOCAL_AI) warmUpModel()
     }
 
     fun swap() {
@@ -250,7 +269,13 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                         },
                     )
                 }
+                val shouldSpeak = voiceSpeakPending || snapshot.autoSpeak
+                voiceSpeakPending = false
+                if (shouldSpeak && result.error == null && translated.isNotEmpty()) {
+                    speaker(appContext).speak(translated, result.targetCode)
+                }
             } catch (e: Exception) {
+                voiceSpeakPending = false
                 val message = e.message?.takeIf { it.isNotBlank() } ?: "Error inesperado"
                 _uiState.update {
                     it.copy(
@@ -293,6 +318,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
                 refreshModels()
+                warmUpModel()
                 _uiState.update {
                     it.copy(
                         download = null,
@@ -335,7 +361,9 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                 LocalModels.setSelected(context, it)
             }
         }
+        TranslationEngine.clearCache()
         refreshModels()
+        warmUpModel()
     }
 
     fun deleteModel(modelId: String) {
@@ -360,7 +388,9 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             try {
                 val file = LocalModels.importFromUri(context, uri)
                 LocalModels.setSelectedFile(context, file)
+                TranslationEngine.clearCache()
                 refreshModels()
+                warmUpModel()
                 _uiState.update {
                     it.copy(
                         importing = false,
@@ -376,6 +406,185 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
         }
+    }
+
+    private fun warmUpModel() {
+        val context = getApplication<Application>()
+        val file = LocalModels.activeModel(context) ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { LiteRtTranslator.warmUp(context.applicationContext, file) }
+        }
+    }
+
+    private fun speaker(context: Context): VoiceSpeaker =
+        voiceSpeaker ?: VoiceSpeaker(context.applicationContext) { speaking, error ->
+            _uiState.update {
+                it.copy(
+                    speaking = speaking,
+                    voiceError = when {
+                        error != null -> error
+                        speaking -> null
+                        else -> it.voiceError
+                    },
+                )
+            }
+        }.also { voiceSpeaker = it }
+
+    fun speak(context: Context) {
+        val state = _uiState.value
+        if (state.output.isBlank()) {
+            _uiState.update { it.copy(voiceError = "No hay resultado para escuchar.") }
+            return
+        }
+        speaker(context).speak(state.output, state.target)
+    }
+
+    fun stopSpeaking() {
+        voiceSpeaker?.stop()
+    }
+
+    fun toggleAutoSpeak() {
+        val value = !_uiState.value.autoSpeak
+        prefs.edit().putBoolean("auto_speak", value).apply()
+        _uiState.update { it.copy(autoSpeak = value) }
+    }
+
+    fun onVoicePermissionDenied() {
+        _uiState.update {
+            it.copy(
+                listening = false,
+                voiceError = "Permiso de micrófono denegado.",
+                status = "PERMISO DE MICRÓFONO DENEGADO",
+            )
+        }
+    }
+
+    fun startVoiceInput(context: Context) {
+        if (_uiState.value.busy) return
+        val appContext = context.applicationContext
+        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+            _uiState.update {
+                it.copy(voiceError = "Este dispositivo no ofrece reconocimiento de voz.")
+            }
+            return
+        }
+        stopSpeaking()
+        recognizer?.destroy()
+        val state = _uiState.value
+        val locale = if (state.source != "auto") {
+            Locale.forLanguageTag(state.source)
+        } else {
+            Locale.getDefault()
+        }
+        val hint = Languages.promptName(state.source.takeIf { it != "auto" } ?: locale.language)
+        val engine = SpeechRecognizer.createSpeechRecognizer(appContext).also { recognizer = it }
+        engine.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                _uiState.update {
+                    it.copy(listening = true, voiceError = null, status = "ESCUCHANDO...")
+                }
+            }
+
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+
+            override fun onEndOfSpeech() {
+                _uiState.update { it.copy(status = "PROCESANDO VOZ...") }
+            }
+
+            override fun onError(error: Int) {
+                val message = when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH -> "No se entendió. Inténtalo otra vez."
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No se detectó voz."
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                        "Permiso de micrófono denegado."
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                        "El reconocimiento de voz necesita conexión."
+                    SpeechRecognizer.ERROR_AUDIO -> "Error de audio del micrófono."
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "El reconocedor está ocupado."
+                    SpeechRecognizer.ERROR_SERVER -> "El servicio de voz falló."
+                    SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
+                        "Idioma $hint no soportado para dictado."
+                    else -> "No se pudo reconocer la voz."
+                }
+                _uiState.update {
+                    it.copy(listening = false, voiceError = message, status = "VOZ: $message")
+                }
+            }
+
+            override fun onPartialResults(partialResults: Bundle?) {
+                val text = partialResults?.bestVoiceResult() ?: return
+                _uiState.update {
+                    it.copy(input = text, detectedPreview = preview(text))
+                }
+            }
+
+            override fun onResults(results: Bundle?) {
+                val text = results?.bestVoiceResult()
+                if (text.isNullOrBlank()) {
+                    _uiState.update {
+                        it.copy(
+                            listening = false,
+                            voiceError = "No se entendió. Inténtalo otra vez.",
+                        )
+                    }
+                    return
+                }
+                _uiState.update {
+                    it.copy(
+                        input = text,
+                        detectedPreview = preview(text),
+                        listening = false,
+                        voiceError = null,
+                        status = "VOZ RECONOCIDA",
+                    )
+                }
+                voiceSpeakPending = true
+                translate(appContext)
+            }
+
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale.toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, locale.toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+            putExtra(
+                RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+                600L,
+            )
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 700L)
+        }
+        runCatching { engine.startListening(intent) }.onFailure {
+            _uiState.update {
+                it.copy(
+                    listening = false,
+                    voiceError = "No se pudo iniciar el dictado.",
+                    status = "VOZ NO DISPONIBLE",
+                )
+            }
+        }
+    }
+
+    private fun Bundle.bestVoiceResult(): String? =
+        getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            ?.firstOrNull { it.isNotBlank() }
+            ?.trim()
+
+    override fun onCleared() {
+        recognizer?.destroy()
+        recognizer = null
+        voiceSpeaker?.shutdown()
+        voiceSpeaker = null
+        super.onCleared()
     }
 
     fun clear() {
