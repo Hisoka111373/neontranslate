@@ -62,6 +62,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -98,6 +99,8 @@ import com.apkscode.neontranslate.ui.theme.LocalNeon
 import com.apkscode.neontranslate.ui.theme.NeonAppearance
 import com.apkscode.neontranslate.ui.theme.NeonColorTheme
 import com.apkscode.neontranslate.ui.theme.NeonPalette
+import com.apkscode.neontranslate.voice.NeuralVoice
+import com.apkscode.neontranslate.voice.VoiceModels
 import com.apkscode.neontranslate.voice.VoiceOption
 
 private val NeonBg: Color
@@ -237,6 +240,11 @@ fun TranslateScreen(
             onTest = { vm.testVoice(context) },
             onKawaii = { vm.applyKawaiiVoice(context) },
             onSystemSettings = { vm.openTtsSettings(context) },
+            onInstallVoiceData = { vm.installTtsData(context) },
+            onNeuralDownload = { vm.downloadNeuralVoice() },
+            onNeuralCancel = { vm.cancelNeuralDownload() },
+            onNeuralDelete = { vm.deleteNeuralVoice() },
+            onNeuralToggle = { vm.toggleNeural() },
             onDismiss = { showVoice = false },
         )
     }
@@ -988,6 +996,138 @@ private fun VoiceListRow(
     }
 }
 
+@Composable
+private fun VoiceSectionHeader(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.padding(top = 8.dp),
+        style = NeonMono.copy(
+            color = NeonDim,
+            fontSize = 9.sp,
+            letterSpacing = 1.sp,
+        ),
+    )
+}
+
+@Composable
+private fun NeuralVoicePanel(
+    installed: Boolean,
+    enabled: Boolean,
+    download: ModelDownload?,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit,
+    onToggle: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = NeonMagenta,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = stringResource(R.string.neural_title),
+                style = NeonMono.copy(
+                    color = NeonMagenta,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.5.sp,
+                ),
+            )
+        }
+        Text(
+            text = stringResource(R.string.neural_desc),
+            style = NeonMono.copy(color = NeonDim, fontSize = 9.sp),
+        )
+        when {
+            download != null -> {
+                Text(
+                    text = stringResource(
+                        R.string.neural_downloading,
+                        (download.fraction * 100).toInt(),
+                    ),
+                    style = NeonMono.copy(color = NeonCyan, fontSize = 10.sp),
+                )
+                LinearProgressIndicator(
+                    progress = { download.fraction },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = NeonCyan,
+                    trackColor = NeonOutline.copy(alpha = 0.3f),
+                )
+                if (download.error != null) {
+                    Text(
+                        text = download.error,
+                        style = NeonMono.copy(color = NeonDanger, fontSize = 9.sp),
+                    )
+                }
+                TextButton(onClick = onCancel) {
+                    Text(
+                        text = stringResource(R.string.btn_cancel),
+                        style = NeonMono.copy(color = NeonDanger, fontSize = 10.sp),
+                    )
+                }
+            }
+
+            installed -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.neural_use),
+                        modifier = Modifier.weight(1f),
+                        style = NeonMono.copy(color = NeonText, fontSize = 10.sp),
+                    )
+                    Switch(checked = enabled, onCheckedChange = { onToggle() })
+                }
+                OutlinedButton(
+                    onClick = onDelete,
+                    border = BorderStroke(1.dp, NeonDanger.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonDanger),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.neural_delete),
+                        style = NeonMono.copy(fontSize = 9.sp),
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
+
+            else -> {
+                OutlinedButton(
+                    onClick = onDownload,
+                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, NeonMagenta),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonMagenta),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.neural_download),
+                        style = NeonMono.copy(fontSize = 9.sp),
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VoiceSheet(
@@ -998,12 +1138,20 @@ private fun VoiceSheet(
     onTest: () -> Unit,
     onKawaii: () -> Unit,
     onSystemSettings: () -> Unit,
+    onInstallVoiceData: () -> Unit,
+    onNeuralDownload: () -> Unit,
+    onNeuralCancel: () -> Unit,
+    onNeuralDelete: () -> Unit,
+    onNeuralToggle: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var search by remember { mutableStateOf("") }
     var onlyTarget by remember { mutableStateOf(true) }
     val targetPrefix = state.target.substringBefore('-').lowercase()
+    val neuralVoices = remember(state.neuralInstalled, state.target) {
+        if (state.neuralInstalled) VoiceModels.voicesFor(state.target) else emptyList<NeuralVoice>()
+    }
     val filtered = state.voices.filter { voice ->
         val matchesSearch = search.isBlank() ||
             voice.displayName.contains(search, ignoreCase = true) ||
@@ -1011,6 +1159,11 @@ private fun VoiceSheet(
         val matchesTarget = !onlyTarget ||
             voice.localeTag.substringBefore('-').lowercase() == targetPrefix
         matchesSearch && matchesTarget
+    }
+    val neuralFiltered = neuralVoices.filter { voice ->
+        search.isBlank() ||
+            voice.id.contains(search, ignoreCase = true) ||
+            voice.locale.contains(search, ignoreCase = true)
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1044,6 +1197,36 @@ private fun VoiceSheet(
                 text = stringResource(R.string.voice_hint),
                 style = NeonMono.copy(color = NeonDim, fontSize = 10.sp),
             )
+
+            HorizontalDivider(color = NeonOutline.copy(alpha = 0.3f))
+            NeuralVoicePanel(
+                installed = state.neuralInstalled,
+                enabled = state.neuralEnabled,
+                download = state.neuralDownload,
+                onDownload = onNeuralDownload,
+                onCancel = onNeuralCancel,
+                onDelete = onNeuralDelete,
+                onToggle = onNeuralToggle,
+            )
+            if (state.neuralInstalled && neuralVoices.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.voice_neural_unsupported),
+                    style = NeonMono.copy(color = NeonDim, fontSize = 9.sp),
+                )
+            }
+            OutlinedButton(
+                onClick = onInstallVoiceData,
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, NeonOutline.copy(alpha = 0.6f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonDim),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.btn_install_voice_data),
+                    style = NeonMono.copy(fontSize = 9.sp),
+                )
+            }
+            HorizontalDivider(color = NeonOutline.copy(alpha = 0.3f))
 
             Text(
                 text = stringResource(R.string.voice_rate, "%.2f".format(state.speechRate)),
@@ -1174,7 +1357,7 @@ private fun VoiceSheet(
                 )
 
                 else -> {
-                    LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
                         item(key = "__auto__") {
                             VoiceListRow(
                                 title = stringResource(R.string.voice_auto),
@@ -1184,22 +1367,41 @@ private fun VoiceSheet(
                                 onClick = { onSelect("") },
                             )
                         }
-                        items(items = filtered, key = { it.name }) { voice ->
-                            VoiceListRow(
-                                title = voice.displayName,
-                                subtitle = voice.name,
-                                badge = voiceQualityLabel(voice.quality) +
-                                    if (voice.requiresNetwork) {
-                                        " · " + stringResource(R.string.voice_online_badge)
-                                    } else {
-                                        ""
-                                    },
-                                selected = voice.name == state.voiceName,
-                                onClick = { onSelect(voice.name) },
-                            )
+                        if (neuralFiltered.isNotEmpty()) {
+                            item(key = "__neural_header__") {
+                                VoiceSectionHeader(stringResource(R.string.neural_voices_header))
+                            }
+                            items(items = neuralFiltered, key = { "neural:" + it.id }) { voice ->
+                                VoiceListRow(
+                                    title = voice.id,
+                                    subtitle = "Kokoro · " + voice.locale,
+                                    badge = stringResource(R.string.voice_neural_badge),
+                                    selected = state.voiceName == VoiceModels.neuralVoiceKey(voice.id),
+                                    onClick = { onSelect(VoiceModels.neuralVoiceKey(voice.id)) },
+                                )
+                            }
+                        }
+                        if (filtered.isNotEmpty()) {
+                            item(key = "__system_header__") {
+                                VoiceSectionHeader(stringResource(R.string.system_voices_header))
+                            }
+                            items(items = filtered, key = { "system:" + it.name }) { voice ->
+                                VoiceListRow(
+                                    title = voice.displayName,
+                                    subtitle = voice.name,
+                                    badge = voiceQualityLabel(voice.quality) +
+                                        if (voice.requiresNetwork) {
+                                            " · " + stringResource(R.string.voice_online_badge)
+                                        } else {
+                                            ""
+                                        },
+                                    selected = voice.name == state.voiceName,
+                                    onClick = { onSelect(voice.name) },
+                                )
+                            }
                         }
                     }
-                    if (filtered.isEmpty()) {
+                    if (filtered.isEmpty() && neuralFiltered.isEmpty()) {
                         Text(
                             text = stringResource(R.string.voice_none),
                             style = NeonMono.copy(color = NeonDanger, fontSize = 11.sp),

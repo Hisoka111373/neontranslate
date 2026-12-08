@@ -6,12 +6,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
@@ -28,6 +30,7 @@ import com.apkscode.neontranslate.data.TranslationMode
 import com.apkscode.neontranslate.data.TranslationProvider
 import com.apkscode.neontranslate.ocr.ImageTextRecognizer
 import com.apkscode.neontranslate.voice.VoiceFailure
+import com.apkscode.neontranslate.voice.VoiceModels
 import com.apkscode.neontranslate.voice.VoiceOption
 import com.apkscode.neontranslate.voice.VoiceSpeaker
 import kotlinx.coroutines.CancellationException
@@ -103,6 +106,9 @@ data class TranslateUiState(
     val voiceName: String = "",
     val speechRate: Float = 1.0f,
     val speechPitch: Float = 1.0f,
+    val neuralInstalled: Boolean = false,
+    val neuralEnabled: Boolean = true,
+    val neuralDownload: ModelDownload? = null,
 )
 
 class TranslateViewModel(application: Application) : AndroidViewModel(application) {
@@ -111,6 +117,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
 
     private var nextId = 0L
     private var downloadJob: Job? = null
+    private var neuralJob: Job? = null
     private val prefs = application.getSharedPreferences("neontranslate", Context.MODE_PRIVATE)
     private var voiceSpeaker: VoiceSpeaker? = null
     private var recognizer: SpeechRecognizer? = null
@@ -147,6 +154,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             )
         }
         refreshModels()
+        refreshNeural()
         if (mode == TranslationMode.LOCAL_AI) warmUpModel()
     }
 
@@ -194,6 +202,107 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                 hasLocalModel = active != null,
                 activeModelName = active?.let { LocalModels.nameFor(context, it) } ?: "",
             )
+        }
+    }
+
+    private fun refreshNeural() {
+        val context = getApplication<Application>()
+        _uiState.update {
+            it.copy(
+                neuralInstalled = VoiceModels.isInstalled(context),
+                neuralEnabled = VoiceModels.enabled(context),
+            )
+        }
+    }
+
+    fun downloadNeuralVoice() {
+        if (neuralJob?.isActive == true) return
+        val context = getApplication<Application>()
+        val info = VoiceModels.kokoro
+        neuralJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    neuralDownload = ModelDownload(info.id, info.name, 0, info.sizeBytes),
+                    status = str(R.string.fmt_vm_downloading, info.name.uppercase()),
+                )
+            }
+            var lastReported = 0L
+            try {
+                VoiceModels.download(context) { downloaded, total ->
+                    val now = System.currentTimeMillis()
+                    val finished = total > 0 && downloaded >= total
+                    if (finished || downloaded - lastReported >= 1_000_000L || lastReported == 0L) {
+                        lastReported = downloaded
+                        _uiState.update { state ->
+                            state.copy(
+                                neuralDownload = state.neuralDownload?.copy(
+                                    downloaded = downloaded,
+                                    total = total,
+                                ),
+                            )
+                        }
+                    }
+                }
+                VoiceModels.setEnabled(context, true)
+                refreshNeural()
+                _uiState.update {
+                    it.copy(
+                        neuralDownload = null,
+                        status = str(R.string.fmt_vm_model_ready, info.name.uppercase()),
+                        note = str(R.string.neural_ready_note),
+                    )
+                }
+            } catch (e: CancellationException) {
+                _uiState.update {
+                    it.copy(neuralDownload = null, status = str(R.string.vm_download_cancelled))
+                }
+                throw e
+            } catch (e: Exception) {
+                val message = e.message?.takeIf { it.isNotBlank() } ?: str(R.string.vm_download_failed)
+                _uiState.update {
+                    it.copy(
+                        neuralDownload = it.neuralDownload?.copy(error = message),
+                        status = str(R.string.fmt_vm_error, message),
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelNeuralDownload() {
+        neuralJob?.cancel()
+        neuralJob = null
+        _uiState.update {
+            it.copy(neuralDownload = null, status = str(R.string.vm_download_cancelled))
+        }
+    }
+
+    fun dismissNeuralDownloadError() {
+        _uiState.update { it.copy(neuralDownload = null) }
+    }
+
+    fun deleteNeuralVoice() {
+        val context = getApplication<Application>()
+        if (VoiceModels.delete(context)) {
+            refreshNeural()
+            _uiState.update { it.copy(status = str(R.string.vm_model_deleted)) }
+        } else {
+            _uiState.update { it.copy(error = str(R.string.vm_model_delete_failed)) }
+        }
+    }
+
+    fun toggleNeural() {
+        val context = getApplication<Application>()
+        val value = !_uiState.value.neuralEnabled
+        VoiceModels.setEnabled(context, value)
+        _uiState.update { it.copy(neuralEnabled = value) }
+    }
+
+    fun installTtsData(context: Context) {
+        val intent = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(intent) }.isFailure) {
+            openTtsSettings(context)
         }
     }
 
@@ -758,6 +867,9 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             )
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale.toLanguageTag())
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, locale.toLanguageTag())
+            if (Build.VERSION.SDK_INT >= 34 && state.source == "auto") {
+                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+            }
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, offline)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)

@@ -168,6 +168,14 @@
     <string name="voice_quality_mid">중간</string>
     <string name="voice_quality_low">기본</string>
     <string name="voice_online_badge">네트워크</string>
+    <string name="neural_title">신경 음성 · KOKORO</string>
+    <string name="neural_desc">8개 언어(영어, 스페인어, 프랑스어, 이탈리아어, 포르투갈어, 힌디어, 중국어, 일본어)를 지원하는 오프라인 자연 음성입니다. 295MB.</string>
+    <string name="neural_use">신경 음성 사용(자동)</string>
+    <string name="neural_download">음성 다운로드 · 295MB</string>
+    <string name="neural_downloading">음성 다운로드 중… %1$d%%</string>
+    <string name="neural_delete">음성 삭제</string>
+    <string name="neural_ready_note">Kokoro 신경 음성이 준비되었습니다. ‘자동’에서 사용됩니다.</string>
+    <string name="btn_install_voice_data">시스템 음성 설치</string>
     <string name="btn_open_settings">설정 열기</string>
     <string name="vm_tts_unavailable">기기 음성을 사용할 수 없습니다. 텍스트 음성 변환 엔진을 설치하거나 활성화하세요.</string>
     <string name="vm_tts_play_failed">음성을 재생할 수 없습니다.</string>

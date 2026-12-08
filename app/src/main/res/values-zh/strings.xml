@@ -168,6 +168,14 @@
     <string name="voice_quality_mid">中</string>
     <string name="voice_quality_low">基础</string>
     <string name="voice_online_badge">网络</string>
+    <string name="neural_title">神经语音 · KOKORO</string>
+    <string name="neural_desc">支持8种语言（英语、西班牙语、法语、意大利语、葡萄牙语、印地语、中文、日语）的离线自然语音。295 MB。</string>
+    <string name="neural_use">使用神经语音（自动）</string>
+    <string name="neural_download">下载语音 · 295 MB</string>
+    <string name="neural_downloading">正在下载语音… %1$d%%</string>
+    <string name="neural_delete">删除语音</string>
+    <string name="neural_ready_note">Kokoro 神经语音已就绪，将在“自动”模式下使用。</string>
+    <string name="btn_install_voice_data">安装系统语音</string>
     <string name="btn_open_settings">打开设置</string>
     <string name="vm_tts_unavailable">设备语音不可用。请安装或启用文字转语音引擎。</string>
     <string name="vm_tts_play_failed">无法播放语音。</string>

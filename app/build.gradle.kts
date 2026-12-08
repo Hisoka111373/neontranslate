@@ -9,10 +9,10 @@ android {
 
     defaultConfig {
         applicationId = "com.apkscode.neontranslate"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 8
+        versionName = "1.7"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -84,6 +84,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
+    implementation("com.google.mediapipe:tasks-audio:1.3.0")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.mlkit:language-id:17.0.6")
     implementation("com.google.mlkit:text-recognition:16.0.1")

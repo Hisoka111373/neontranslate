@@ -430,6 +430,43 @@ object TranslationEngine {
         }
 
     private fun translateOnlineChunk(part: String, source: String, target: String): String {
+        val google = runCatching { translateGoogleChunk(part, source, target) }.getOrNull()
+        if (!google.isNullOrBlank()) return google
+        return translateMyMemoryChunk(part, source, target)
+    }
+
+    private fun translateGoogleChunk(part: String, source: String, target: String): String {
+        val url = "https://translate.googleapis.com/translate_a/single?client=gtx" +
+            "&sl=${URLEncoder.encode(source, "UTF-8")}" +
+            "&tl=${URLEncoder.encode(target, "UTF-8")}" +
+            "&dt=t&q=${URLEncoder.encode(part, "UTF-8")}"
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 12_000
+        connection.readTimeout = 20_000
+        connection.setRequestProperty("User-Agent", "NeonTranslate/1.6 (Android)")
+        val body = try {
+            connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+        val root = org.json.JSONArray(body)
+        val sentences = root.optJSONArray(0)
+            ?: throw IllegalStateException("El servicio no devolvió una traducción.")
+        val text = StringBuilder()
+        for (i in 0 until sentences.length()) {
+            val row = sentences.optJSONArray(i) ?: continue
+            val value = row.optString(0, "")
+            if (value.isNotBlank()) text.append(value)
+        }
+        val result = text.toString().trim()
+        if (result.isBlank()) {
+            throw IllegalStateException("El servicio no devolvió una traducción.")
+        }
+        return result
+    }
+
+    private fun translateMyMemoryChunk(part: String, source: String, target: String): String {
         val url = "https://api.mymemory.translated.net/get?q=${
             URLEncoder.encode(part, "UTF-8")
         }&langpair=${URLEncoder.encode(source, "UTF-8")}%7C${URLEncoder.encode(target, "UTF-8")}&mt=1"

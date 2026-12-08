@@ -168,6 +168,14 @@
     <string name="voice_quality_mid">СРЕДНЕЕ</string>
     <string name="voice_quality_low">БАЗОВОЕ</string>
     <string name="voice_online_badge">СЕТЬ</string>
+    <string name="neural_title">НЕЙРОГОЛОС · KOKORO</string>
+    <string name="neural_desc">Естественный голос офлайн для 8 языков: английского, испанского, французского, итальянского, португальского, хинди, китайского и японского. 295 МБ.</string>
+    <string name="neural_use">Использовать нейроголос (Авто)</string>
+    <string name="neural_download">СКАЧАТЬ ГОЛОС · 295 МБ</string>
+    <string name="neural_downloading">ЗАГРУЗКА ГОЛОСА… %1$d%%</string>
+    <string name="neural_delete">УДАЛИТЬ ГОЛОС</string>
+    <string name="neural_ready_note">Нейроголос Kokoro готов. Он будет использоваться в режиме «Авто».</string>
+    <string name="btn_install_voice_data">УСТАНОВИТЬ СИСТЕМНЫЕ ГОЛОСА</string>
     <string name="btn_open_settings">ОТКРЫТЬ НАСТРОЙКИ</string>
     <string name="vm_tts_unavailable">Голос устройства недоступен. Установите или включите движок синтеза речи.</string>
     <string name="vm_tts_play_failed">Не удалось воспроизвести голос.</string>

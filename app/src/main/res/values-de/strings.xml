@@ -168,6 +168,14 @@
     <string name="voice_quality_mid">MITTEL</string>
     <string name="voice_quality_low">BASIS</string>
     <string name="voice_online_badge">NETZ</string>
+    <string name="neural_title">NEURALE STIMME · KOKORO</string>
+    <string name="neural_desc">Natürliche Offline-Stimme für 8 Sprachen: Englisch, Spanisch, Französisch, Italienisch, Portugiesisch, Hindi, Chinesisch und Japanisch. 295 MB.</string>
+    <string name="neural_use">Neurale Stimme verwenden (Automatisch)</string>
+    <string name="neural_download">STIMME HERUNTERLADEN · 295 MB</string>
+    <string name="neural_downloading">STIMME WIRD HERUNTERGELADEN… %1$d%%</string>
+    <string name="neural_delete">STIMME LÖSCHEN</string>
+    <string name="neural_ready_note">Die neurale Kokoro-Stimme ist bereit. Sie wird mit der Option Automatisch verwendet.</string>
+    <string name="btn_install_voice_data">SYSTEMSTIMMEN INSTALLIEREN</string>
     <string name="btn_open_settings">EINSTELLUNGEN ÖFFNEN</string>
     <string name="vm_tts_unavailable">Die Gerätestimme ist nicht verfügbar. Installiere oder aktiviere eine Text-to-Speech-Engine.</string>
     <string name="vm_tts_play_failed">Die Stimme konnte nicht abgespielt werden.</string>

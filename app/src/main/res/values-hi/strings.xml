@@ -168,6 +168,14 @@
     <string name="voice_quality_mid">मध्यम</string>
     <string name="voice_quality_low">बुनियादी</string>
     <string name="voice_online_badge">नेटवर्क</string>
+    <string name="neural_title">न्यूरल आवाज़ · KOKORO</string>
+    <string name="neural_desc">8 भाषाओं (अंग्रेज़ी, स्पेनिश, फ़्रेंच, इतालवी, पुर्तगाली, हिंदी, चीनी और जापानी) के लिए ऑफ़लाइन प्राकृतिक आवाज़। 295 MB.</string>
+    <string name="neural_use">न्यूरल आवाज़ उपयोग करें (ऑटो)</string>
+    <string name="neural_download">आवाज़ डाउनलोड करें · 295 MB</string>
+    <string name="neural_downloading">आवाज़ डाउनलोड हो रही है… %1$d%%</string>
+    <string name="neural_delete">आवाज़ हटाएँ</string>
+    <string name="neural_ready_note">Kokoro न्यूरल आवाज़ तैयार है। यह ऑटो विकल्प के साथ उपयोग होगी।</string>
+    <string name="btn_install_voice_data">सिस्टम आवाज़ें इंस्टॉल करें</string>
     <string name="btn_open_settings">सेटिंग्स खोलें</string>
     <string name="vm_tts_unavailable">डिवाइस की आवाज़ उपलब्ध नहीं है। टेक्स्ट-टू-स्पीच इंजन इंस्टॉल या सक्षम करें।</string>
     <string name="vm_tts_play_failed">आवाज़ चलाई नहीं जा सकी।</string>

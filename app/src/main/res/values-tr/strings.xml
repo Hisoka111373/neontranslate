@@ -168,6 +168,14 @@
     <string name="voice_quality_mid">ORTA</string>
     <string name="voice_quality_low">TEMEL</string>
     <string name="voice_online_badge">AĞ</string>
+    <string name="neural_title">NÖRAL SES · KOKORO</string>
+    <string name="neural_desc">8 dil için çevrimdışı doğal ses: İngilizce, İspanyolca, Fransızca, İtalyanca, Portekizce, Hintçe, Çince ve Japonca. 295 MB.</string>
+    <string name="neural_use">Nöral sesi kullan (Otomatik)</string>
+    <string name="neural_download">SESİ İNDİR · 295 MB</string>
+    <string name="neural_downloading">SES İNDİRİLİYOR… %1$d%%</string>
+    <string name="neural_delete">SESİ SİL</string>
+    <string name="neural_ready_note">Kokoro nöral sesi hazır. Otomatik seçeneğiyle kullanılacak.</string>
+    <string name="btn_install_voice_data">SİSTEM SESLERİNİ YÜKLE</string>
     <string name="btn_open_settings">AYARLARI AÇ</string>
     <string name="vm_tts_unavailable">Cihaz sesi kullanılamıyor. Bir metin-konuşma motoru yükleyin veya etkinleştirin.</string>
     <string name="vm_tts_play_failed">Ses çalınamadı.</string>

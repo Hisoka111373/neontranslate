@@ -168,6 +168,14 @@
     <string name="voice_quality_mid">MOYENNE</string>
     <string name="voice_quality_low">BASE</string>
     <string name="voice_online_badge">RÉSEAU</string>
+    <string name="neural_title">VOIX NEURALE · KOKORO</string>
+    <string name="neural_desc">Voix naturelle hors ligne pour 8 langues : anglais, espagnol, français, italien, portugais, hindi, chinois et japonais. 295 Mo.</string>
+    <string name="neural_use">Utiliser la voix neurale (Auto)</string>
+    <string name="neural_download">TÉLÉCHARGER LA VOIX · 295 Mo</string>
+    <string name="neural_downloading">TÉLÉCHARGEMENT DE LA VOIX… %1$d%%</string>
+    <string name="neural_delete">SUPPRIMER LA VOIX</string>
+    <string name="neural_ready_note">La voix neurale Kokoro est prête. Elle sera utilisée avec l’option Auto.</string>
+    <string name="btn_install_voice_data">INSTALLER LES VOIX SYSTÈME</string>
     <string name="btn_open_settings">OUVRIR LES RÉGLAGES</string>
     <string name="vm_tts_unavailable">La voix de l\'appareil est indisponible. Installez ou activez un moteur de synthèse vocale.</string>
     <string name="vm_tts_play_failed">Impossible de lire la voix.</string>

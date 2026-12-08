@@ -30,6 +30,7 @@ class VoiceSpeaker(
     private var ready = false
     private var initializing = false
     private var pending: Pending? = null
+    private var neural: KokoroSpeaker? = null
     private val voiceRequesters = mutableListOf<(List<VoiceOption>) -> Unit>()
 
     private data class Pending(
@@ -101,37 +102,58 @@ class VoiceSpeaker(
     }
 
     private fun speakNow(item: Pending) {
+        if (tryNeural(item)) return
+        speakWithSystem(item)
+    }
+
+    /**
+     * Usa la voz neuronal Kokoro si está instalada, activada y cubre el idioma,
+     * o si el usuario eligió una voz neuronal concreta. Si falla, cae al sistema.
+     */
+    private fun tryNeural(item: Pending): Boolean {
+        val explicitNeural = item.voiceName?.startsWith(VoiceModels.NEURAL_PREFIX) == true
+        if (!explicitNeural && item.voiceName?.isNotBlank() == true) return false
+        if (!VoiceModels.isInstalled(appContext) || !VoiceModels.enabled(appContext)) return false
+        val chosen = VoiceModels.voiceById(VoiceModels.neuralVoiceId(item.voiceName))
+        if (chosen == null && !VoiceModels.supports(item.languageTag)) return false
+        val speaker = neural ?: KokoroSpeaker(appContext, onStateChange).also { neural = it }
+        speaker.speak(
+            text = item.text,
+            languageTag = item.languageTag,
+            rate = item.rate,
+            pitch = item.pitch,
+            voiceId = chosen?.id,
+            onLoadFailed = { speakWithSystem(item) },
+        )
+        return true
+    }
+
+    private fun speakWithSystem(item: Pending) {
         val tts = engine
         if (tts == null) {
             notify(false, VoiceFailure.ENGINE_UNAVAILABLE)
             return
         }
         val requested = Locale.forLanguageTag(item.languageTag.ifBlank { "en" })
-        val chosenVoice = item.voiceName
+        val requestedVoice = item.voiceName
             ?.takeIf { it.isNotBlank() }
             ?.let { name -> runCatching { tts.voices?.firstOrNull { it.name == name } }.getOrNull() }
+        // Solo respetamos la voz elegida si pertenece al idioma que vamos a leer;
+        // si no, el motor leía el texto con la voz del idioma anterior.
+        val chosenVoice = requestedVoice?.takeIf { voice ->
+            voice.locale?.language?.equals(requested.language, ignoreCase = true) == true
+        }
 
+        val locale = if (chosenVoice?.locale != null) {
+            chosenVoice.locale
+        } else {
+            resolveLocale(tts, requested)
+        }
+        runCatching { tts.language = locale }
         if (chosenVoice != null) {
             runCatching { tts.voice = chosenVoice }
         } else {
-            val availability = runCatching { tts.isLanguageAvailable(requested) }
-                .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
-            val locale = if (
-                availability == TextToSpeech.LANG_MISSING_DATA ||
-                availability == TextToSpeech.LANG_NOT_SUPPORTED
-            ) {
-                val base = Locale.forLanguageTag(requested.language)
-                val baseAvailability = runCatching { tts.isLanguageAvailable(base) }
-                    .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
-                if (baseAvailability == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    Locale.getDefault()
-                } else {
-                    base
-                }
-            } else {
-                requested
-            }
-            runCatching { tts.language = locale }
+            bestVoice(tts, locale)?.let { runCatching { tts.voice = it } }
         }
 
         runCatching { tts.setSpeechRate(item.rate.coerceIn(0.5f, 2.0f)) }
@@ -147,6 +169,41 @@ class VoiceSpeaker(
         } else {
             notify(true, null)
         }
+    }
+
+    private fun resolveLocale(tts: TextToSpeech, requested: Locale): Locale {
+        val availability = runCatching { tts.isLanguageAvailable(requested) }
+            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        if (availability >= TextToSpeech.LANG_AVAILABLE) return requested
+        val base = Locale.forLanguageTag(requested.language)
+        val baseAvailability = runCatching { tts.isLanguageAvailable(base) }
+            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        if (baseAvailability >= TextToSpeech.LANG_AVAILABLE) return base
+        // Datos pendientes de instalar: pedimos el idioma exacto igualmente para
+        // que el motor lo descargue o lo rechace, en lugar de leerlo en otro idioma.
+        if (availability == TextToSpeech.LANG_MISSING_DATA) return requested
+        if (baseAvailability == TextToSpeech.LANG_MISSING_DATA) return base
+        return Locale.getDefault()
+    }
+
+    private fun bestVoice(tts: TextToSpeech, locale: Locale): android.speech.tts.Voice? {
+        val language = locale.language
+        return runCatching {
+            tts.voices
+                ?.asSequence()
+                ?.filter { voice ->
+                    voice.name?.startsWith("...") != true &&
+                        voice.locale?.language?.equals(language, ignoreCase = true) == true
+                }
+                ?.sortedWith(
+                    compareBy(
+                        { it.isNetworkConnectionRequired },
+                        { -it.quality },
+                        { it.name },
+                    ),
+                )
+                ?.firstOrNull()
+        }.getOrNull()
     }
 
     fun loadVoices(callback: (List<VoiceOption>) -> Unit) {
@@ -191,6 +248,7 @@ class VoiceSpeaker(
 
     fun stop() {
         pending = null
+        neural?.stop()
         runCatching { engine?.stop() }
         notify(false, null)
     }
@@ -198,6 +256,8 @@ class VoiceSpeaker(
     fun shutdown() {
         pending = null
         voiceRequesters.clear()
+        neural?.shutdown()
+        neural = null
         runCatching { engine?.stop() }
         runCatching { engine?.shutdown() }
         engine = null

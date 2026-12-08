@@ -168,6 +168,14 @@
     <string name="voice_quality_mid">متوسطة</string>
     <string name="voice_quality_low">أساسية</string>
     <string name="voice_online_badge">الشبكة</string>
+    <string name="neural_title">صوت عصبي · KOKORO</string>
+    <string name="neural_desc">صوت طبيعي دون اتصال لثماني لغات: الإنجليزية والإسبانية والفرنسية والإيطالية والبرتغالية والهندية والصينية واليابانية. 295 ميجابايت.</string>
+    <string name="neural_use">استخدام الصوت العصبي (تلقائي)</string>
+    <string name="neural_download">تنزيل الصوت · 295 ميجابايت</string>
+    <string name="neural_downloading">جارٍ تنزيل الصوت… %1$d%%</string>
+    <string name="neural_delete">حذف الصوت</string>
+    <string name="neural_ready_note">الصوت العصبي Kokoro جاهز. سيُستخدم مع خيار تلقائي.</string>
+    <string name="btn_install_voice_data">تثبيت أصوات النظام</string>
     <string name="btn_open_settings">فتح الإعدادات</string>
     <string name="vm_tts_unavailable">صوت الجهاز غير متاح. ثبّت محرك تحويل النص إلى كلام أو فعّله.</string>
     <string name="vm_tts_play_failed">تعذر تشغيل الصوت.</string>
