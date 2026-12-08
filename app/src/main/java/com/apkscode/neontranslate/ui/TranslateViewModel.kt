@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -24,6 +26,9 @@ import com.apkscode.neontranslate.data.Languages
 import com.apkscode.neontranslate.data.TranslationEngine
 import com.apkscode.neontranslate.data.TranslationMode
 import com.apkscode.neontranslate.data.TranslationProvider
+import com.apkscode.neontranslate.ocr.ImageTextRecognizer
+import com.apkscode.neontranslate.voice.VoiceFailure
+import com.apkscode.neontranslate.voice.VoiceOption
 import com.apkscode.neontranslate.voice.VoiceSpeaker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +97,12 @@ data class TranslateUiState(
     val listening: Boolean = false,
     val autoSpeak: Boolean = false,
     val voiceError: String? = null,
+    val micBlocked: Boolean = false,
+    val voices: List<VoiceOption> = emptyList(),
+    val voicesLoading: Boolean = false,
+    val voiceName: String = "",
+    val speechRate: Float = 1.0f,
+    val speechPitch: Float = 1.0f,
 )
 
 class TranslateViewModel(application: Application) : AndroidViewModel(application) {
@@ -104,6 +115,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
     private var voiceSpeaker: VoiceSpeaker? = null
     private var recognizer: SpeechRecognizer? = null
     private var voiceSpeakPending = false
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun str(@StringRes id: Int, vararg args: Any): String =
         LocaleHelper.wrap(getApplication()).getString(id, *args)
@@ -129,6 +141,9 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                 target = if (Languages.isSupported(target) && target != "auto") target else "es",
                 mode = mode,
                 autoSpeak = autoSpeak,
+                voiceName = prefs.getString("voice_name", "") ?: "",
+                speechRate = prefs.getFloat("speech_rate", 1.0f).coerceIn(0.5f, 2.0f),
+                speechPitch = prefs.getFloat("speech_pitch", 1.0f).coerceIn(0.5f, 2.0f),
             )
         }
         refreshModels()
@@ -286,7 +301,13 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                 val shouldSpeak = voiceSpeakPending || snapshot.autoSpeak
                 voiceSpeakPending = false
                 if (shouldSpeak && result.error == null && translated.isNotEmpty()) {
-                    speaker(appContext).speak(translated, result.targetCode)
+                    speaker(appContext).speak(
+                        text = translated,
+                        languageTag = result.targetCode,
+                        rate = snapshot.speechRate,
+                        pitch = snapshot.speechPitch,
+                        voiceName = snapshot.voiceName,
+                    )
                 }
             } catch (e: Exception) {
                 voiceSpeakPending = false
@@ -297,6 +318,55 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                         output = "",
                         error = message,
                         status = str(R.string.fmt_vm_error, message),
+                    )
+                }
+            }
+        }
+    }
+
+    fun translateImage(context: Context, uri: Uri) {
+        if (_uiState.value.busy) return
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    busy = true,
+                    error = null,
+                    note = null,
+                    output = "",
+                    detected = "",
+                    status = str(R.string.vm_ocr_reading),
+                )
+            }
+            try {
+                val text = ImageTextRecognizer.recognize(appContext, uri).trim()
+                if (text.isBlank()) {
+                    _uiState.update {
+                        it.copy(
+                            busy = false,
+                            error = str(R.string.vm_ocr_empty),
+                            status = str(R.string.vm_ocr_empty_status),
+                        )
+                    }
+                    return@launch
+                }
+                _uiState.update {
+                    it.copy(
+                        input = text,
+                        source = "auto",
+                        detectedPreview = preview(text),
+                        busy = false,
+                        status = str(R.string.vm_ocr_done),
+                    )
+                }
+                translate(appContext)
+            } catch (e: Exception) {
+                val message = e.message?.takeIf { it.isNotBlank() } ?: str(R.string.vm_ocr_failed)
+                _uiState.update {
+                    it.copy(
+                        busy = false,
+                        error = message,
+                        status = str(R.string.vm_ocr_failed_status),
                     )
                 }
             }
@@ -431,12 +501,12 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun speaker(context: Context): VoiceSpeaker =
-        voiceSpeaker ?: VoiceSpeaker(context.applicationContext) { speaking, error ->
+        voiceSpeaker ?: VoiceSpeaker(context.applicationContext) { speaking, failure ->
             _uiState.update {
                 it.copy(
                     speaking = speaking,
                     voiceError = when {
-                        error != null -> error
+                        failure != null -> str(voiceFailureRes(failure))
                         speaking -> null
                         else -> it.voiceError
                     },
@@ -444,13 +514,67 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }.also { voiceSpeaker = it }
 
+    private fun voiceFailureRes(failure: VoiceFailure): Int = when (failure) {
+        VoiceFailure.ENGINE_UNAVAILABLE -> R.string.vm_tts_unavailable
+        VoiceFailure.PLAYBACK_FAILED -> R.string.vm_tts_play_failed
+    }
+
+    fun loadVoices(context: Context) {
+        _uiState.update { it.copy(voicesLoading = true) }
+        speaker(context).loadVoices { list ->
+            _uiState.update { it.copy(voices = list, voicesLoading = false) }
+        }
+    }
+
+    fun onVoiceSelected(name: String) {
+        prefs.edit().putString("voice_name", name).apply()
+        _uiState.update { it.copy(voiceName = name) }
+    }
+
+    fun onSpeechRate(value: Float) {
+        val rate = value.coerceIn(0.5f, 2.0f)
+        prefs.edit().putFloat("speech_rate", rate).apply()
+        _uiState.update { it.copy(speechRate = rate) }
+    }
+
+    fun onSpeechPitch(value: Float) {
+        val pitch = value.coerceIn(0.5f, 2.0f)
+        prefs.edit().putFloat("speech_pitch", pitch).apply()
+        _uiState.update { it.copy(speechPitch = pitch) }
+    }
+
     fun speak(context: Context) {
         val state = _uiState.value
         if (state.output.isBlank()) {
             _uiState.update { it.copy(voiceError = str(R.string.vm_no_result_speak)) }
             return
         }
-        speaker(context).speak(state.output, state.target)
+        speaker(context).speak(
+            text = state.output,
+            languageTag = state.target,
+            rate = state.speechRate,
+            pitch = state.speechPitch,
+            voiceName = state.voiceName,
+        )
+    }
+
+    fun applyKawaiiVoice(context: Context) {
+        onSpeechRate(1.12f)
+        onSpeechPitch(1.55f)
+        _uiState.update { it.copy(status = str(R.string.vm_kawaii_on)) }
+        testVoice(context)
+    }
+
+    fun testVoice(context: Context) {
+        val state = _uiState.value
+        val sample = state.output.trim().ifBlank { str(R.string.voice_sample) }
+        speaker(context).speak(
+            text = sample,
+            languageTag = state.target,
+            rate = state.speechRate,
+            pitch = state.speechPitch,
+            voiceName = state.voiceName,
+        )
     }
 
     fun stopSpeaking() {
@@ -463,10 +587,31 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(autoSpeak = value) }
     }
 
+    fun openTtsSettings(context: Context) {
+        val candidates = listOf(
+            Intent("com.android.settings.TTS_SETTINGS"),
+            Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS),
+        )
+        for (intent in candidates) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(intent) }.isSuccess) return
+        }
+        _uiState.update { it.copy(voiceError = str(R.string.vm_settings_unavailable)) }
+    }
+
+    fun openAppSettings(context: Context) {
+        val intent = Intent(
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
     fun onVoicePermissionDenied() {
         _uiState.update {
             it.copy(
                 listening = false,
+                micBlocked = true,
                 voiceError = str(R.string.vm_mic_denied),
                 status = str(R.string.vm_mic_denied_status),
             )
@@ -483,7 +628,17 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         stopSpeaking()
-        recognizer?.destroy()
+        _uiState.update { it.copy(micBlocked = false) }
+        launchRecognizer(appContext, offline = true, allowOnlineRetry = true)
+    }
+
+    private fun launchRecognizer(
+        appContext: Context,
+        offline: Boolean,
+        allowOnlineRetry: Boolean,
+    ) {
+        runCatching { recognizer?.destroy() }
+        recognizer = null
         val state = _uiState.value
         val locale = if (state.source != "auto") {
             Locale.forLanguageTag(state.source)
@@ -491,11 +646,28 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             Locale.getDefault()
         }
         val hint = Languages.promptName(state.source.takeIf { it != "auto" } ?: locale.language)
-        val engine = SpeechRecognizer.createSpeechRecognizer(appContext).also { recognizer = it }
+        val engine = runCatching { SpeechRecognizer.createSpeechRecognizer(appContext) }
+            .getOrNull()
+        if (engine == null) {
+            _uiState.update {
+                it.copy(
+                    listening = false,
+                    voiceError = str(R.string.vm_voice_start_failed),
+                    status = str(R.string.vm_voice_unavailable),
+                )
+            }
+            return
+        }
+        recognizer = engine
         engine.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 _uiState.update {
-                    it.copy(listening = true, voiceError = null, status = str(R.string.vm_voice_listening))
+                    it.copy(
+                        listening = true,
+                        micBlocked = false,
+                        voiceError = null,
+                        status = str(R.string.vm_voice_listening),
+                    )
                 }
             }
 
@@ -508,6 +680,18 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             }
 
             override fun onError(error: Int) {
+                releaseRecognizer(engine)
+                if (allowOnlineRetry && offline && error.isOfflineRetryable()) {
+                    _uiState.update {
+                        it.copy(listening = false, status = str(R.string.vm_voice_retrying))
+                    }
+                    mainHandler.postDelayed(
+                        { launchRecognizer(appContext, offline = false, allowOnlineRetry = false) },
+                        250L,
+                    )
+                    return
+                }
+                val blocked = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
                 val message = when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH -> str(R.string.vm_voice_no_match)
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> str(R.string.vm_voice_timeout)
@@ -518,12 +702,18 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                     SpeechRecognizer.ERROR_AUDIO -> str(R.string.vm_voice_audio)
                     SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> str(R.string.vm_voice_busy)
                     SpeechRecognizer.ERROR_SERVER -> str(R.string.vm_voice_server)
-                    SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
+                    SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+                    SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
                         str(R.string.fmt_vm_voice_lang_unsupported, hint)
                     else -> str(R.string.vm_voice_failed)
                 }
                 _uiState.update {
-                    it.copy(listening = false, voiceError = message, status = str(R.string.fmt_vm_voice_status, message))
+                    it.copy(
+                        listening = false,
+                        micBlocked = blocked,
+                        voiceError = message,
+                        status = str(R.string.fmt_vm_voice_status, message),
+                    )
                 }
             }
 
@@ -535,6 +725,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             }
 
             override fun onResults(results: Bundle?) {
+                releaseRecognizer(engine)
                 val text = results?.bestVoiceResult()
                 if (text.isNullOrBlank()) {
                     _uiState.update {
@@ -567,7 +758,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             )
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale.toLanguageTag())
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, locale.toLanguageTag())
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, offline)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
@@ -578,6 +769,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 700L)
         }
         runCatching { engine.startListening(intent) }.onFailure {
+            releaseRecognizer(engine)
             _uiState.update {
                 it.copy(
                     listening = false,
@@ -588,12 +780,28 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    private fun releaseRecognizer(engine: SpeechRecognizer) {
+        runCatching { engine.destroy() }
+        if (recognizer === engine) recognizer = null
+    }
+
+    private fun Int.isOfflineRetryable(): Boolean = when (this) {
+        SpeechRecognizer.ERROR_NETWORK,
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+        SpeechRecognizer.ERROR_SERVER,
+        SpeechRecognizer.ERROR_CLIENT,
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> true
+        else -> false
+    }
+
     private fun Bundle.bestVoiceResult(): String? =
         getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             ?.firstOrNull { it.isNotBlank() }
             ?.trim()
 
     override fun onCleared() {
+        mainHandler.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         recognizer = null
         voiceSpeaker?.shutdown()

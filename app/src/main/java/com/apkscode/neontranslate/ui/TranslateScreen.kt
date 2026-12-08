@@ -32,15 +32,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,6 +61,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -93,6 +98,7 @@ import com.apkscode.neontranslate.ui.theme.LocalNeon
 import com.apkscode.neontranslate.ui.theme.NeonAppearance
 import com.apkscode.neontranslate.ui.theme.NeonColorTheme
 import com.apkscode.neontranslate.ui.theme.NeonPalette
+import com.apkscode.neontranslate.voice.VoiceOption
 
 private val NeonBg: Color
     @Composable
@@ -175,6 +181,7 @@ fun TranslateScreen(
     val context = LocalContext.current
     var showModels by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showVoice by remember { mutableStateOf(false) }
     val micPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -190,6 +197,11 @@ fun TranslateScreen(
         } else {
             micPermission.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+    val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) vm.translateImage(context, uri)
     }
 
     if (showModels) {
@@ -213,6 +225,19 @@ fun TranslateScreen(
             settings = settings,
             onSettingsChange = onSettingsChange,
             onDismiss = { showSettings = false },
+        )
+    }
+
+    if (showVoice) {
+        VoiceSheet(
+            state = state,
+            onSelect = vm::onVoiceSelected,
+            onRate = vm::onSpeechRate,
+            onPitch = vm::onSpeechPitch,
+            onTest = { vm.testVoice(context) },
+            onKawaii = { vm.applyKawaiiVoice(context) },
+            onSystemSettings = { vm.openTtsSettings(context) },
+            onDismiss = { showVoice = false },
         )
     }
 
@@ -415,6 +440,29 @@ fun TranslateScreen(
                 )
             }
 
+            OutlinedButton(
+                onClick = { imagePicker.launch("image/*") },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !state.busy && !state.listening,
+                border = BorderStroke(1.dp, NeonCyan),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonCyan),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Image,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = if (state.busy) {
+                        stringResource(R.string.btn_ocr_reading)
+                    } else {
+                        stringResource(R.string.btn_image)
+                    },
+                    style = NeonMono.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -461,11 +509,49 @@ fun TranslateScreen(
                 }
             }
 
+            OutlinedButton(
+                onClick = {
+                    vm.loadVoices(context)
+                    showVoice = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, NeonGreen),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonGreen),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.RecordVoiceOver,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.fmt_voice, voiceSummary(state)),
+                    style = NeonMono.copy(fontSize = 10.sp),
+                    modifier = Modifier
+                        .padding(start = 6.dp)
+                        .weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+
             state.voiceError?.let { message ->
                 Text(
                     text = stringResource(R.string.fmt_voice, message),
                     style = NeonMono.copy(color = NeonDanger, fontSize = 11.sp),
                 )
+                if (state.micBlocked) {
+                    TextButton(onClick = { vm.openAppSettings(context) }) {
+                        Text(
+                            text = stringResource(R.string.btn_open_settings),
+                            style = NeonMono.copy(color = NeonCyan, fontSize = 11.sp),
+                        )
+                    }
+                }
             }
 
             Row(
@@ -838,6 +924,291 @@ private fun LanguageDialog(
         },
         containerColor = NeonPanel,
     )
+}
+
+@Composable
+private fun voiceSummary(state: TranslateUiState): String {
+    if (state.voiceName.isBlank()) return stringResource(R.string.voice_auto_short)
+    val voice = state.voices.firstOrNull { it.name == state.voiceName }
+    return voice?.displayName ?: state.voiceName
+}
+
+@Composable
+private fun voiceQualityLabel(quality: Int): String = when {
+    quality >= 400 -> stringResource(R.string.voice_quality_high)
+    quality >= 300 -> stringResource(R.string.voice_quality_mid)
+    else -> stringResource(R.string.voice_quality_low)
+}
+
+@Composable
+private fun VoiceListRow(
+    title: String,
+    subtitle: String,
+    badge: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .background(if (selected) NeonCyan.copy(alpha = 0.12f) else Color.Transparent)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = NeonMono.copy(
+                    color = if (selected) NeonCyan else NeonText,
+                    fontSize = 12.sp,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = NeonMono.copy(color = NeonDim, fontSize = 9.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (badge != null) {
+            Text(badge, style = NeonMono.copy(color = NeonMagenta, fontSize = 8.sp))
+        }
+        if (selected) {
+            Icon(
+                Icons.Rounded.Check,
+                contentDescription = null,
+                tint = NeonGreen,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VoiceSheet(
+    state: TranslateUiState,
+    onSelect: (String) -> Unit,
+    onRate: (Float) -> Unit,
+    onPitch: (Float) -> Unit,
+    onTest: () -> Unit,
+    onKawaii: () -> Unit,
+    onSystemSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var search by remember { mutableStateOf("") }
+    var onlyTarget by remember { mutableStateOf(true) }
+    val targetPrefix = state.target.substringBefore('-').lowercase()
+    val filtered = state.voices.filter { voice ->
+        val matchesSearch = search.isBlank() ||
+            voice.displayName.contains(search, ignoreCase = true) ||
+            voice.name.contains(search, ignoreCase = true)
+        val matchesTarget = !onlyTarget ||
+            voice.localeTag.substringBefore('-').lowercase() == targetPrefix
+        matchesSearch && matchesTarget
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = NeonPanel,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = NeonCyan)
+                Text(
+                    text = stringResource(R.string.settings_voice),
+                    style = NeonMono.copy(
+                        color = NeonCyan,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        letterSpacing = 1.sp,
+                    ),
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.voice_hint),
+                style = NeonMono.copy(color = NeonDim, fontSize = 10.sp),
+            )
+
+            Text(
+                text = stringResource(R.string.voice_rate, "%.2f".format(state.speechRate)),
+                style = NeonMono.copy(color = NeonMagenta, fontSize = 11.sp),
+            )
+            Slider(
+                value = state.speechRate,
+                onValueChange = onRate,
+                valueRange = 0.5f..2.0f,
+                steps = 14,
+            )
+
+            Text(
+                text = stringResource(R.string.voice_pitch, "%.2f".format(state.speechPitch)),
+                style = NeonMono.copy(color = NeonMagenta, fontSize = 11.sp),
+            )
+            Slider(
+                value = state.speechPitch,
+                onValueChange = onPitch,
+                valueRange = 0.5f..2.0f,
+                steps = 14,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onTest,
+                    modifier = Modifier.weight(1f),
+                    border = BorderStroke(1.dp, NeonGreen),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonGreen),
+                ) {
+                    Text(
+                        stringResource(R.string.btn_test_voice),
+                        style = NeonMono.copy(fontSize = 10.sp),
+                    )
+                }
+                OutlinedButton(
+                    onClick = onSystemSettings,
+                    modifier = Modifier.weight(1f),
+                    border = BorderStroke(1.dp, NeonCyan),
+                ) {
+                    Text(
+                        stringResource(R.string.btn_voice_system),
+                        style = NeonMono.copy(fontSize = 10.sp),
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = onKawaii,
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, NeonMagenta),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonMagenta),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.btn_kawaii_voice),
+                    style = NeonMono.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+
+            HorizontalDivider(color = NeonOutline.copy(alpha = 0.3f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = { onlyTarget = !onlyTarget },
+                    border = BorderStroke(1.dp, if (onlyTarget) NeonCyan else NeonOutline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (onlyTarget) NeonCyan else NeonDim,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.voice_only_target, Languages.label(state.target)),
+                        style = NeonMono.copy(fontSize = 9.sp),
+                    )
+                }
+                if (!state.voicesLoading) {
+                    Text(
+                        text = stringResource(R.string.fmt_voice_count, filtered.size),
+                        style = NeonMono.copy(color = NeonDim, fontSize = 9.sp),
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text(
+                        stringResource(R.string.voice_search),
+                        style = NeonMono.copy(fontSize = 11.sp),
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = NeonDim,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                singleLine = true,
+                textStyle = NeonMono.copy(color = NeonText, fontSize = 12.sp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = NeonCyan,
+                    unfocusedBorderColor = NeonOutline,
+                    cursorColor = NeonCyan,
+                ),
+            )
+
+            when {
+                state.voicesLoading -> Text(
+                    stringResource(R.string.voice_loading),
+                    style = NeonMono.copy(color = NeonDim, fontSize = 11.sp),
+                )
+
+                else -> {
+                    LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
+                        item(key = "__auto__") {
+                            VoiceListRow(
+                                title = stringResource(R.string.voice_auto),
+                                subtitle = stringResource(R.string.voice_auto_desc),
+                                badge = null,
+                                selected = state.voiceName.isBlank(),
+                                onClick = { onSelect("") },
+                            )
+                        }
+                        items(items = filtered, key = { it.name }) { voice ->
+                            VoiceListRow(
+                                title = voice.displayName,
+                                subtitle = voice.name,
+                                badge = voiceQualityLabel(voice.quality) +
+                                    if (voice.requiresNetwork) {
+                                        " · " + stringResource(R.string.voice_online_badge)
+                                    } else {
+                                        ""
+                                    },
+                                selected = voice.name == state.voiceName,
+                                onClick = { onSelect(voice.name) },
+                            )
+                        }
+                    }
+                    if (filtered.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.voice_none),
+                            style = NeonMono.copy(color = NeonDanger, fontSize = 11.sp),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
