@@ -1,57 +1,72 @@
 package com.apkscode.neontranslate
 
+import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
+import android.os.LocaleList
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apkscode.neontranslate.ui.TranslateScreen
+import com.apkscode.neontranslate.ui.theme.LocalNeon
+import com.apkscode.neontranslate.ui.theme.NeonAppearance
+import com.apkscode.neontranslate.ui.theme.NeonTypography
+import com.apkscode.neontranslate.ui.theme.SettingsStore
+import com.apkscode.neontranslate.ui.theme.neonColorScheme
+import java.util.Locale
 
-private val CyberDark = darkColorScheme(
-    primary = Color(0xFF00F0FF),
-    onPrimary = Color(0xFF04060D),
-    primaryContainer = Color(0xFF0A2B33),
-    onPrimaryContainer = Color(0xFFB8FBFF),
-    secondary = Color(0xFFFF2BD6),
-    onSecondary = Color(0xFF04060D),
-    secondaryContainer = Color(0xFF3A0A33),
-    onSecondaryContainer = Color(0xFFFFC7F2),
-    tertiary = Color(0xFF39FF14),
-    onTertiary = Color(0xFF04060D),
-    background = Color(0xFF04060D),
-    onBackground = Color(0xFFE6F7FF),
-    surface = Color(0xFF0A1020),
-    onSurface = Color(0xFFE6F7FF),
-    surfaceVariant = Color(0xFF111A30),
-    onSurfaceVariant = Color(0xFF7C93B4),
-    outline = Color(0xFF43566F),
-    error = Color(0xFFFF3B5C),
-    onError = Color(0xFF04060D),
-)
-
-private val CyberTypography = Typography(
-    bodyLarge = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 15.sp),
-    bodyMedium = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
-    labelLarge = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Bold,
-        fontSize = 12.sp,
-    ),
-)
+object LocaleHelper {
+    fun wrap(base: Context): Context {
+        val tag = SettingsStore.language(base)
+        if (tag.isBlank()) return base
+        val locale = Locale.forLanguageTag(tag)
+        Locale.setDefault(locale)
+        val config = Configuration(base.resources.configuration)
+        config.setLocale(locale)
+        config.setLocales(LocaleList(locale))
+        return base.createConfigurationContext(config)
+    }
+}
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val activity = this
         setContent {
-            MaterialTheme(colorScheme = CyberDark, typography = CyberTypography) {
-                TranslateScreen(viewModel())
+            var settings by remember { mutableStateOf(SettingsStore.load(activity)) }
+            val dark = when (settings.appearance) {
+                NeonAppearance.SYSTEM -> isSystemInDarkTheme()
+                NeonAppearance.LIGHT -> false
+                NeonAppearance.DARK -> true
+            }
+            val palette = settings.theme.palette(dark)
+            CompositionLocalProvider(LocalNeon provides palette) {
+                MaterialTheme(
+                    colorScheme = neonColorScheme(palette, dark),
+                    typography = NeonTypography,
+                ) {
+                    TranslateScreen(
+                        vm = viewModel(),
+                        settings = settings,
+                        onSettingsChange = { updated ->
+                            val languageChanged = updated.language != settings.language
+                            SettingsStore.save(activity, updated)
+                            settings = updated
+                            if (languageChanged) activity.recreate()
+                        },
+                    )
+                }
             }
         }
     }

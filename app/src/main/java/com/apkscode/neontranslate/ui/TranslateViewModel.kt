@@ -11,8 +11,11 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.apkscode.neontranslate.R
+import com.apkscode.neontranslate.LocaleHelper
 import com.apkscode.neontranslate.ai.LiteRtTranslator
 import com.apkscode.neontranslate.ai.LocalModelInfo
 import com.apkscode.neontranslate.ai.LocalModels
@@ -102,6 +105,17 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
     private var recognizer: SpeechRecognizer? = null
     private var voiceSpeakPending = false
 
+    private fun str(@StringRes id: Int, vararg args: Any): String =
+        LocaleHelper.wrap(getApplication()).getString(id, *args)
+
+    private fun providerLabelRes(provider: TranslationProvider): Int = when (provider) {
+        TranslationProvider.ONLINE -> R.string.provider_online
+        TranslationProvider.MLKIT -> R.string.provider_mlkit
+        TranslationProvider.DEVICE -> R.string.provider_device
+        TranslationProvider.LOCAL_AI -> R.string.provider_local_ai
+        TranslationProvider.DICTIONARY -> R.string.provider_dictionary
+    }
+
     init {
         val source = prefs.getString("source", "auto") ?: "auto"
         val target = prefs.getString("target", "es") ?: "es"
@@ -148,8 +162,8 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                     ModelUi(
                         id = "file:" + file.absolutePath,
                         name = LocalModels.nameFor(context, file),
-                        description = "Modelo importado desde el almacenamiento.",
-                        badge = "IMPORTADO",
+                        description = str(R.string.imported_desc),
+                        badge = str(R.string.badge_imported),
                         size = LocalModels.humanSize(file.length()),
                         installed = true,
                         selected = active?.absolutePath == file.absolutePath,
@@ -202,7 +216,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             state.copy(
                 source = state.target,
                 target = resolved,
-                status = "IDIOMAS INTERCAMBIADOS",
+                status = str(R.string.vm_swapped),
             )
         }
     }
@@ -215,7 +229,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update {
                 it.copy(
                     busy = true,
-                    status = "TRADUCIENDO...",
+                    status = str(R.string.vm_translating),
                     error = null,
                     note = null,
                     output = "",
@@ -236,9 +250,9 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                 val detectedLabel = result.detectedCode?.let(Languages::label)
                     ?: if (snapshot.source == "auto") preview(snapshot.input) else ""
                 val message = when {
-                    result.error != null -> "ERROR: ${result.error}"
-                    translated.isBlank() -> "SIN RESULTADO"
-                    else -> "LISTO • ${result.provider.label}"
+                    result.error != null -> str(R.string.fmt_vm_error, result.error)
+                    translated.isBlank() -> str(R.string.vm_no_result)
+                    else -> str(R.string.fmt_vm_done, str(providerLabelRes(result.provider)))
                 }
                 if (result.error?.contains("modelo de IA local", ignoreCase = true) == true) {
                     refreshModels()
@@ -276,13 +290,13 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             } catch (e: Exception) {
                 voiceSpeakPending = false
-                val message = e.message?.takeIf { it.isNotBlank() } ?: "Error inesperado"
+                val message = e.message?.takeIf { it.isNotBlank() } ?: str(R.string.vm_unexpected)
                 _uiState.update {
                     it.copy(
                         busy = false,
                         output = "",
                         error = message,
-                        status = "ERROR: $message",
+                        status = str(R.string.fmt_vm_error, message),
                     )
                 }
             }
@@ -297,7 +311,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update {
                 it.copy(
                     download = ModelDownload(info.id, info.name, 0, info.sizeBytes),
-                    status = "DESCARGANDO ${info.name.uppercase()}...",
+                    status = str(R.string.fmt_vm_downloading, info.name.uppercase()),
                 )
             }
             var lastReported = 0L
@@ -322,19 +336,19 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update {
                     it.copy(
                         download = null,
-                        status = "MODELO LISTO • ${info.name.uppercase()}",
-                        note = "Ya puedes traducir sin conexión con IA LOCAL.",
+                        status = str(R.string.fmt_vm_model_ready, info.name.uppercase()),
+                        note = str(R.string.vm_model_ready_note),
                     )
                 }
             } catch (e: CancellationException) {
-                _uiState.update { it.copy(download = null, status = "DESCARGA CANCELADA") }
+                _uiState.update { it.copy(download = null, status = str(R.string.vm_download_cancelled)) }
                 throw e
             } catch (e: Exception) {
-                val message = e.message?.takeIf { it.isNotBlank() } ?: "No se pudo descargar el modelo."
+                val message = e.message?.takeIf { it.isNotBlank() } ?: str(R.string.vm_download_failed)
                 _uiState.update {
                     it.copy(
                         download = it.download?.copy(error = message),
-                        status = "ERROR: $message",
+                        status = str(R.string.fmt_vm_error, message),
                     )
                 }
             }
@@ -344,7 +358,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
     fun cancelDownload() {
         downloadJob?.cancel()
         downloadJob = null
-        _uiState.update { it.copy(download = null, status = "DESCARGA CANCELADA") }
+        _uiState.update { it.copy(download = null, status = str(R.string.vm_download_cancelled)) }
     }
 
     fun dismissDownloadError() {
@@ -375,9 +389,9 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
         } ?: return
         if (LocalModels.delete(context, file)) {
             refreshModels()
-            _uiState.update { it.copy(status = "MODELO BORRADO") }
+            _uiState.update { it.copy(status = str(R.string.vm_model_deleted)) }
         } else {
-            _uiState.update { it.copy(error = "No se pudo borrar el modelo.") }
+            _uiState.update { it.copy(error = str(R.string.vm_model_delete_failed)) }
         }
     }
 
@@ -394,14 +408,14 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update {
                     it.copy(
                         importing = false,
-                        status = "MODELO IMPORTADO • ${LocalModels.nameFor(context, file).uppercase()}",
+                        status = str(R.string.fmt_vm_model_imported, LocalModels.nameFor(context, file).uppercase()),
                     )
                 }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
                         importing = false,
-                        error = e.message ?: "No se pudo importar el modelo.",
+                        error = e.message ?: str(R.string.vm_model_import_failed),
                     )
                 }
             }
@@ -433,7 +447,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
     fun speak(context: Context) {
         val state = _uiState.value
         if (state.output.isBlank()) {
-            _uiState.update { it.copy(voiceError = "No hay resultado para escuchar.") }
+            _uiState.update { it.copy(voiceError = str(R.string.vm_no_result_speak)) }
             return
         }
         speaker(context).speak(state.output, state.target)
@@ -453,8 +467,8 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update {
             it.copy(
                 listening = false,
-                voiceError = "Permiso de micrófono denegado.",
-                status = "PERMISO DE MICRÓFONO DENEGADO",
+                voiceError = str(R.string.vm_mic_denied),
+                status = str(R.string.vm_mic_denied_status),
             )
         }
     }
@@ -464,7 +478,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
         val appContext = context.applicationContext
         if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
             _uiState.update {
-                it.copy(voiceError = "Este dispositivo no ofrece reconocimiento de voz.")
+                it.copy(voiceError = str(R.string.vm_no_recognizer))
             }
             return
         }
@@ -481,7 +495,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
         engine.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 _uiState.update {
-                    it.copy(listening = true, voiceError = null, status = "ESCUCHANDO...")
+                    it.copy(listening = true, voiceError = null, status = str(R.string.vm_voice_listening))
                 }
             }
 
@@ -490,26 +504,26 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             override fun onBufferReceived(buffer: ByteArray?) = Unit
 
             override fun onEndOfSpeech() {
-                _uiState.update { it.copy(status = "PROCESANDO VOZ...") }
+                _uiState.update { it.copy(status = str(R.string.vm_voice_processing)) }
             }
 
             override fun onError(error: Int) {
                 val message = when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH -> "No se entendió. Inténtalo otra vez."
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No se detectó voz."
+                    SpeechRecognizer.ERROR_NO_MATCH -> str(R.string.vm_voice_no_match)
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> str(R.string.vm_voice_timeout)
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                        "Permiso de micrófono denegado."
+                        str(R.string.vm_mic_denied)
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                        "El reconocimiento de voz necesita conexión."
-                    SpeechRecognizer.ERROR_AUDIO -> "Error de audio del micrófono."
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "El reconocedor está ocupado."
-                    SpeechRecognizer.ERROR_SERVER -> "El servicio de voz falló."
+                        str(R.string.vm_voice_network)
+                    SpeechRecognizer.ERROR_AUDIO -> str(R.string.vm_voice_audio)
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> str(R.string.vm_voice_busy)
+                    SpeechRecognizer.ERROR_SERVER -> str(R.string.vm_voice_server)
                     SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
-                        "Idioma $hint no soportado para dictado."
-                    else -> "No se pudo reconocer la voz."
+                        str(R.string.fmt_vm_voice_lang_unsupported, hint)
+                    else -> str(R.string.vm_voice_failed)
                 }
                 _uiState.update {
-                    it.copy(listening = false, voiceError = message, status = "VOZ: $message")
+                    it.copy(listening = false, voiceError = message, status = str(R.string.fmt_vm_voice_status, message))
                 }
             }
 
@@ -526,7 +540,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                     _uiState.update {
                         it.copy(
                             listening = false,
-                            voiceError = "No se entendió. Inténtalo otra vez.",
+                            voiceError = str(R.string.vm_voice_no_match),
                         )
                     }
                     return
@@ -537,7 +551,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                         detectedPreview = preview(text),
                         listening = false,
                         voiceError = null,
-                        status = "VOZ RECONOCIDA",
+                        status = str(R.string.vm_voice_recognized),
                     )
                 }
                 voiceSpeakPending = true
@@ -567,8 +581,8 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update {
                 it.copy(
                     listening = false,
-                    voiceError = "No se pudo iniciar el dictado.",
-                    status = "VOZ NO DISPONIBLE",
+                    voiceError = str(R.string.vm_voice_start_failed),
+                    status = str(R.string.vm_voice_unavailable),
                 )
             }
         }
@@ -598,7 +612,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                 confidence = 0f,
                 note = null,
                 error = null,
-                status = "BÚFER LIMPIO",
+                status = str(R.string.vm_buffer_clear),
             )
         }
     }
@@ -606,7 +620,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
     fun copy(context: Context) {
         val output = _uiState.value.output
         if (output.isBlank()) {
-            notify(context, "SIN RESULTADO PARA COPIAR")
+            notify(context, str(R.string.vm_nothing_copy))
             return
         }
         val copied = runCatching {
@@ -615,17 +629,17 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             manager.setPrimaryClip(ClipData.newPlainText("NEONTRANSLATE", output))
         }.isSuccess
         if (copied) {
-            notify(context, "RESULTADO COPIADO")
+            notify(context, str(R.string.vm_copied))
         } else {
-            _uiState.update { it.copy(error = "No se pudo copiar el resultado.") }
-            notify(context, "NO SE PUDO COPIAR")
+            _uiState.update { it.copy(error = str(R.string.vm_copy_failed_msg)) }
+            notify(context, str(R.string.vm_copy_failed))
         }
     }
 
     fun share(context: Context) {
         val output = _uiState.value.output
         if (output.isBlank()) {
-            notify(context, "SIN RESULTADO PARA COMPARTIR")
+            notify(context, str(R.string.vm_nothing_share))
             return
         }
         val shared = runCatching {
@@ -633,13 +647,13 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, output)
             }
-            context.startActivity(Intent.createChooser(intent, "Compartir traducción"))
+            context.startActivity(Intent.createChooser(intent, str(R.string.share_chooser)))
         }.isSuccess
         if (shared) {
-            notify(context, "COMPARTIENDO RESULTADO")
+            notify(context, str(R.string.vm_sharing))
         } else {
-            _uiState.update { it.copy(error = "No se pudo compartir el resultado.") }
-            notify(context, "NO SE PUDO COMPARTIR")
+            _uiState.update { it.copy(error = str(R.string.vm_share_failed_msg)) }
+            notify(context, str(R.string.vm_share_failed))
         }
     }
 
@@ -647,13 +661,13 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update {
             it.copy(
                 history = it.history.filterNot { item -> item.id == id },
-                status = "ENTRADA ELIMINADA",
+                status = str(R.string.vm_entry_deleted),
             )
         }
     }
 
     fun clearHistory() {
-        _uiState.update { it.copy(history = emptyList(), status = "HISTORIAL BORRADO") }
+        _uiState.update { it.copy(history = emptyList(), status = str(R.string.vm_history_cleared)) }
     }
 
     private fun preview(value: String): String =

@@ -10,9 +10,11 @@ import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +36,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
@@ -42,7 +46,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -67,8 +70,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -76,28 +81,100 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.apkscode.neontranslate.R
 import com.apkscode.neontranslate.ai.LocalModels
 import com.apkscode.neontranslate.data.Language
 import com.apkscode.neontranslate.data.Languages
 import com.apkscode.neontranslate.data.TranslationEngine
 import com.apkscode.neontranslate.data.TranslationMode
 import com.apkscode.neontranslate.data.TranslationProvider
+import com.apkscode.neontranslate.ui.theme.AppSettings
+import com.apkscode.neontranslate.ui.theme.LocalNeon
+import com.apkscode.neontranslate.ui.theme.NeonAppearance
+import com.apkscode.neontranslate.ui.theme.NeonColorTheme
+import com.apkscode.neontranslate.ui.theme.NeonPalette
 
-private val NeonBg = Color(0xFF04060D)
-private val NeonPanel = Color(0xFF0A1020)
-private val NeonCyan = Color(0xFF00F0FF)
-private val NeonMagenta = Color(0xFFFF2BD6)
-private val NeonGreen = Color(0xFF39FF14)
-private val NeonDim = Color(0xFF7C93B4)
-private val NeonDanger = Color(0xFFFF3B5C)
+private val NeonBg: Color
+    @Composable
+    get() = LocalNeon.current.background
+private val NeonPanel: Color
+    @Composable
+    get() = LocalNeon.current.panel
+private val NeonPanelAlt: Color
+    @Composable
+    get() = LocalNeon.current.panelAlt
+private val NeonCyan: Color
+    @Composable
+    get() = LocalNeon.current.primary
+private val NeonMagenta: Color
+    @Composable
+    get() = LocalNeon.current.secondary
+private val NeonGreen: Color
+    @Composable
+    get() = LocalNeon.current.tertiary
+private val NeonDim: Color
+    @Composable
+    get() = LocalNeon.current.dim
+private val NeonDanger: Color
+    @Composable
+    get() = LocalNeon.current.danger
+private val NeonText: Color
+    @Composable
+    get() = LocalNeon.current.text
+private val NeonOutline: Color
+    @Composable
+    get() = LocalNeon.current.outline
 private val NeonMono = TextStyle(fontFamily = FontFamily.Monospace)
+
+private val AppLanguageOptions = listOf(
+    "" to R.string.lang_system,
+    "es" to R.string.lang_name_es,
+    "en" to R.string.lang_name_en,
+    "ja" to R.string.lang_name_ja,
+    "zh" to R.string.lang_name_zh,
+    "de" to R.string.lang_name_de,
+    "fr" to R.string.lang_name_fr,
+    "pt" to R.string.lang_name_pt,
+    "it" to R.string.lang_name_it,
+    "ru" to R.string.lang_name_ru,
+    "ko" to R.string.lang_name_ko,
+    "ar" to R.string.lang_name_ar,
+    "hi" to R.string.lang_name_hi,
+    "tr" to R.string.lang_name_tr,
+)
+
+@Composable
+private fun languageLabel(code: String): String =
+    if (code == "auto") stringResource(R.string.label_auto_detect) else Languages.label(code)
+
+@Composable
+private fun modeLabel(mode: TranslationMode): String = when (mode) {
+    TranslationMode.AUTO -> stringResource(R.string.mode_auto)
+    TranslationMode.ONLINE -> stringResource(R.string.mode_online)
+    TranslationMode.OFFLINE -> stringResource(R.string.mode_offline)
+    TranslationMode.LOCAL_AI -> stringResource(R.string.mode_local_ai)
+}
+
+@Composable
+private fun providerLabel(provider: TranslationProvider): String = when (provider) {
+    TranslationProvider.ONLINE -> stringResource(R.string.provider_online)
+    TranslationProvider.MLKIT -> stringResource(R.string.provider_mlkit)
+    TranslationProvider.DEVICE -> stringResource(R.string.provider_device)
+    TranslationProvider.LOCAL_AI -> stringResource(R.string.provider_local_ai)
+    TranslationProvider.DICTIONARY -> stringResource(R.string.provider_dictionary)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TranslateScreen(vm: TranslateViewModel) {
+fun TranslateScreen(
+    vm: TranslateViewModel,
+    settings: AppSettings,
+    onSettingsChange: (AppSettings) -> Unit,
+) {
     val state by vm.uiState.collectAsState()
     val context = LocalContext.current
     var showModels by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     val micPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -131,13 +208,21 @@ fun TranslateScreen(vm: TranslateViewModel) {
         )
     }
 
+    if (showSettings) {
+        SettingsSheet(
+            settings = settings,
+            onSettingsChange = onSettingsChange,
+            onDismiss = { showSettings = false },
+        )
+    }
+
     Scaffold(
         containerColor = NeonBg,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        text = "NEONTRANSLATE",
+                        text = stringResource(R.string.app_name),
                         style = NeonMono.copy(
                             color = NeonCyan,
                             fontWeight = FontWeight.Bold,
@@ -150,14 +235,14 @@ fun TranslateScreen(vm: TranslateViewModel) {
                     IconButton(onClick = { showModels = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Translate,
-                            contentDescription = "Modelo de IA",
+                            contentDescription = stringResource(R.string.cd_ai_model),
                             tint = if (state.hasLocalModel) NeonGreen else NeonCyan,
                         )
                     }
-                    IconButton(onClick = { showModels = true }) {
+                    IconButton(onClick = { showSettings = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Ajustes del modelo",
+                            contentDescription = stringResource(R.string.cd_settings),
                             tint = NeonCyan,
                         )
                     }
@@ -179,7 +264,7 @@ fun TranslateScreen(vm: TranslateViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "// TRADUCCIÓN MULTIMOTOR",
+                text = stringResource(R.string.header_multimotor),
                 style = NeonMono.copy(color = NeonDim, fontSize = 11.sp),
             )
 
@@ -193,14 +278,14 @@ fun TranslateScreen(vm: TranslateViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 LanguageSelector(
-                    label = "ORIGEN",
+                    label = stringResource(R.string.label_source),
                     selected = state.source,
                     options = listOf(Languages.AUTO) + Languages.ALL,
                     onSelect = vm::onSource,
                     modifier = Modifier.weight(1f),
                 )
                 LanguageSelector(
-                    label = "DESTINO",
+                    label = stringResource(R.string.label_target),
                     selected = state.target,
                     options = Languages.ALL,
                     onSelect = vm::onTarget,
@@ -209,7 +294,7 @@ fun TranslateScreen(vm: TranslateViewModel) {
             }
 
             Text(
-                text = "MODO",
+                text = stringResource(R.string.label_mode),
                 style = NeonMono.copy(color = NeonMagenta, fontSize = 11.sp, letterSpacing = 1.sp),
             )
             ModeRow(
@@ -231,7 +316,7 @@ fun TranslateScreen(vm: TranslateViewModel) {
                 border = BorderStroke(1.dp, NeonMagenta),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonMagenta),
             ) {
-                Text("INTERCAMBIAR", style = NeonMono.copy(fontWeight = FontWeight.Bold))
+                Text(stringResource(R.string.btn_swap), style = NeonMono.copy(fontWeight = FontWeight.Bold))
             }
 
             OutlinedTextField(
@@ -240,10 +325,10 @@ fun TranslateScreen(vm: TranslateViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(180.dp),
-                label = { Text("TEXTO DE ENTRADA") },
+                label = { Text(stringResource(R.string.label_input)) },
                 placeholder = {
                     Text(
-                        text = "Escribe o pega el texto aquí...",
+                        text = stringResource(R.string.hint_input),
                         style = NeonMono.copy(color = NeonDim),
                     )
                 },
@@ -256,7 +341,7 @@ fun TranslateScreen(vm: TranslateViewModel) {
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Mic,
-                            contentDescription = "Dictar",
+                            contentDescription = stringResource(R.string.cd_dictate),
                             tint = if (state.listening) NeonGreen else NeonMagenta,
                         )
                     }
@@ -268,18 +353,21 @@ fun TranslateScreen(vm: TranslateViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "DET: ${state.detectedPreview.ifBlank { "—" }}",
+                            text = stringResource(
+                                R.string.fmt_det,
+                                state.detectedPreview.ifBlank { "—" },
+                            ),
                             style = NeonMono.copy(color = NeonCyan, fontSize = 10.sp),
                         )
                         Text(
-                            text = "${state.input.length} CARÁCTERES",
+                            text = stringResource(R.string.fmt_chars, state.input.length),
                             style = NeonMono.copy(color = NeonDim, fontSize = 10.sp),
                         )
                     }
                 },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = NeonCyan,
-                    unfocusedBorderColor = NeonDim,
+                    unfocusedBorderColor = NeonOutline,
                     focusedLabelColor = NeonCyan,
                     cursorColor = NeonCyan,
                 ),
@@ -295,7 +383,11 @@ fun TranslateScreen(vm: TranslateViewModel) {
                 ),
             ) {
                 Text(
-                    text = if (state.busy) "TRADUCIENDO..." else "TRADUCIR",
+                    text = if (state.busy) {
+                        stringResource(R.string.btn_translating)
+                    } else {
+                        stringResource(R.string.btn_translate)
+                    },
                     style = NeonMono.copy(fontWeight = FontWeight.Bold),
                 )
             }
@@ -313,7 +405,11 @@ fun TranslateScreen(vm: TranslateViewModel) {
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = if (state.listening) "ESCUCHANDO..." else "HABLAR Y TRADUCIR",
+                    text = if (state.listening) {
+                        stringResource(R.string.btn_listening)
+                    } else {
+                        stringResource(R.string.btn_speak_translate)
+                    },
                     style = NeonMono.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier.padding(start = 8.dp),
                 )
@@ -341,7 +437,11 @@ fun TranslateScreen(vm: TranslateViewModel) {
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = if (state.speaking) "DETENER" else "ESCUCHAR",
+                        text = if (state.speaking) {
+                            stringResource(R.string.btn_stop)
+                        } else {
+                            stringResource(R.string.btn_listen)
+                        },
                         style = NeonMono.copy(fontSize = 10.sp),
                         modifier = Modifier.padding(start = 6.dp),
                     )
@@ -352,7 +452,10 @@ fun TranslateScreen(vm: TranslateViewModel) {
                     border = BorderStroke(1.dp, NeonMagenta),
                 ) {
                     Text(
-                        text = "AUTO-VOZ: ${if (state.autoSpeak) "SÍ" else "NO"}",
+                        text = stringResource(
+                            R.string.fmt_auto_voice,
+                            stringResource(if (state.autoSpeak) R.string.yes else R.string.no),
+                        ),
                         style = NeonMono.copy(fontSize = 10.sp, color = NeonMagenta),
                     )
                 }
@@ -360,7 +463,7 @@ fun TranslateScreen(vm: TranslateViewModel) {
 
             state.voiceError?.let { message ->
                 Text(
-                    text = "VOZ: $message",
+                    text = stringResource(R.string.fmt_voice, message),
                     style = NeonMono.copy(color = NeonDanger, fontSize = 11.sp),
                 )
             }
@@ -372,23 +475,23 @@ fun TranslateScreen(vm: TranslateViewModel) {
                 OutlinedButton(
                     onClick = vm::clear,
                     modifier = Modifier.weight(1f),
-                    border = BorderStroke(1.dp, NeonDim),
+                    border = BorderStroke(1.dp, NeonOutline),
                 ) {
-                    Text("LIMPIAR", style = NeonMono.copy(fontSize = 10.sp))
+                    Text(stringResource(R.string.btn_clear), style = NeonMono.copy(fontSize = 10.sp))
                 }
                 OutlinedButton(
                     onClick = { vm.copy(context) },
                     modifier = Modifier.weight(1f),
                     border = BorderStroke(1.dp, NeonCyan),
                 ) {
-                    Text("COPIAR", style = NeonMono.copy(fontSize = 10.sp))
+                    Text(stringResource(R.string.btn_copy), style = NeonMono.copy(fontSize = 10.sp))
                 }
                 OutlinedButton(
                     onClick = { vm.share(context) },
                     modifier = Modifier.weight(1f),
                     border = BorderStroke(1.dp, NeonMagenta),
                 ) {
-                    Text("COMPARTIR", style = NeonMono.copy(fontSize = 10.sp))
+                    Text(stringResource(R.string.btn_share), style = NeonMono.copy(fontSize = 10.sp))
                 }
             }
 
@@ -410,7 +513,7 @@ fun TranslateScreen(vm: TranslateViewModel) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "RESULTADO",
+                        text = stringResource(R.string.label_result),
                         style = NeonMono.copy(
                             color = NeonMagenta,
                             fontWeight = FontWeight.Bold,
@@ -420,13 +523,13 @@ fun TranslateScreen(vm: TranslateViewModel) {
                     )
                     if (state.output.isEmpty()) {
                         Text(
-                            text = "// awaiting signal...",
+                            text = stringResource(R.string.result_empty),
                             style = NeonMono.copy(color = NeonDim, fontSize = 13.sp),
                         )
                     } else {
                         Text(
                             text = state.output,
-                            style = NeonMono.copy(color = Color(0xFFE6F7FF), fontSize = 15.sp),
+                            style = NeonMono.copy(color = NeonText, fontSize = 15.sp),
                         )
                     }
                     Row(
@@ -436,7 +539,7 @@ fun TranslateScreen(vm: TranslateViewModel) {
                     ) {
                         state.provider?.let { provider ->
                             Text(
-                                text = provider.label,
+                                text = providerLabel(provider),
                                 style = NeonMono.copy(
                                     color = NeonBg,
                                     fontSize = 10.sp,
@@ -449,13 +552,13 @@ fun TranslateScreen(vm: TranslateViewModel) {
                         }
                         if (state.detected.isNotBlank()) {
                             Text(
-                                text = "DET: ${state.detected}",
+                                text = stringResource(R.string.fmt_det, state.detected),
                                 style = NeonMono.copy(color = NeonCyan, fontSize = 11.sp),
                             )
                         }
                         if (state.provider != null && state.confidence > 0f) {
                             Text(
-                                text = "CONF: ${(state.confidence * 100).toInt()}%",
+                                text = stringResource(R.string.fmt_conf, (state.confidence * 100).toInt()),
                                 style = NeonMono.copy(color = NeonCyan, fontSize = 11.sp),
                             )
                         }
@@ -474,6 +577,7 @@ fun TranslateScreen(vm: TranslateViewModel) {
     }
 }
 
+@Composable
 private fun providerColor(provider: TranslationProvider): Color = when (provider) {
     TranslationProvider.LOCAL_AI -> NeonGreen
     TranslationProvider.MLKIT -> NeonCyan
@@ -507,7 +611,9 @@ private fun ModelSummary(state: TranslateUiState, onOpen: () -> Unit) {
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (state.hasLocalModel) "IA LOCAL ACTIVA" else "IA LOCAL SIN MODELO",
+                        text = stringResource(
+                            if (state.hasLocalModel) R.string.local_ai_active else R.string.local_ai_no_model,
+                        ),
                         style = NeonMono.copy(
                             color = if (state.hasLocalModel) NeonGreen else NeonCyan,
                             fontSize = 11.sp,
@@ -518,7 +624,7 @@ private fun ModelSummary(state: TranslateUiState, onOpen: () -> Unit) {
                         text = if (state.hasLocalModel) {
                             state.activeModelName
                         } else {
-                            "Descarga un modelo para traducir sin internet"
+                            stringResource(R.string.local_ai_hint)
                         },
                         style = NeonMono.copy(color = NeonDim, fontSize = 10.sp),
                         maxLines = 1,
@@ -526,7 +632,10 @@ private fun ModelSummary(state: TranslateUiState, onOpen: () -> Unit) {
                     )
                 }
                 TextButton(onClick = onOpen) {
-                    Text("GESTIONAR", style = NeonMono.copy(fontSize = 10.sp, color = NeonCyan))
+                    Text(
+                        stringResource(R.string.btn_manage),
+                        style = NeonMono.copy(fontSize = 10.sp, color = NeonCyan),
+                    )
                 }
             }
             state.download?.let { download ->
@@ -540,13 +649,17 @@ private fun ModelSummary(state: TranslateUiState, onOpen: () -> Unit) {
                         trackColor = NeonDim.copy(alpha = 0.2f),
                     )
                     Text(
-                        text = "DESCARGANDO ${download.name.uppercase()} · " +
-                            "${LocalModels.humanSize(download.downloaded)} / ${LocalModels.humanSize(download.total)}",
+                        text = stringResource(
+                            R.string.fmt_downloading,
+                            download.name.uppercase(),
+                            LocalModels.humanSize(download.downloaded),
+                            LocalModels.humanSize(download.total),
+                        ),
                         style = NeonMono.copy(color = NeonCyan, fontSize = 10.sp),
                     )
                 } else {
                     Text(
-                        text = "ERROR DE DESCARGA: ${download.error}",
+                        text = stringResource(R.string.fmt_download_error, download.error),
                         style = NeonMono.copy(color = NeonDanger, fontSize = 10.sp),
                     )
                 }
@@ -572,12 +685,12 @@ private fun ModeRow(
                 onClick = { onSelect(mode) },
                 modifier = Modifier.weight(1f),
                 enabled = enabled,
-                border = BorderStroke(1.dp, if (selected) NeonCyan else NeonDim),
+                border = BorderStroke(1.dp, if (selected) NeonCyan else NeonOutline),
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = if (selected) NeonCyan else NeonDim,
                 ),
             ) {
-                Text(mode.label, style = NeonMono.copy(fontSize = 10.sp))
+                Text(modeLabel(mode), style = NeonMono.copy(fontSize = 10.sp))
             }
         }
     }
@@ -595,8 +708,8 @@ private fun LanguageSelector(
     OutlinedButton(
         onClick = { show = true },
         modifier = modifier.heightIn(min = 58.dp),
-        border = BorderStroke(1.dp, NeonDim),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        border = BorderStroke(1.dp, NeonOutline),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
@@ -604,7 +717,7 @@ private fun LanguageSelector(
                 style = NeonMono.copy(color = NeonDim, fontSize = 9.sp, letterSpacing = 1.sp),
             )
             Text(
-                text = Languages.label(selected),
+                text = languageLabel(selected),
                 style = NeonMono.copy(color = NeonCyan, fontSize = 11.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -648,10 +761,15 @@ private fun LanguageDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ELEGIR $title", style = NeonMono.copy(color = NeonCyan, fontSize = 14.sp)) },
+        title = {
+            Text(
+                stringResource(R.string.fmt_pick, title),
+                style = NeonMono.copy(color = NeonCyan, fontSize = 14.sp),
+            )
+        },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("CERRAR", style = NeonMono.copy(color = NeonCyan))
+                Text(stringResource(R.string.btn_close), style = NeonMono.copy(color = NeonCyan))
             }
         },
         text = {
@@ -661,16 +779,18 @@ private fun LanguageDialog(
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("Buscar idioma...", style = NeonMono.copy(color = NeonDim)) },
+                    placeholder = {
+                        Text(stringResource(R.string.hint_search_language), style = NeonMono.copy(color = NeonDim))
+                    },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     textStyle = NeonMono,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = NeonCyan,
-                        unfocusedBorderColor = NeonDim,
+                        unfocusedBorderColor = NeonOutline,
                         cursorColor = NeonCyan,
                     ),
                 )
-                HorizontalDivider(color = NeonDim.copy(alpha = 0.3f))
+                HorizontalDivider(color = NeonOutline.copy(alpha = 0.3f))
                 LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
                     items(items = filtered, key = { it.code }) { language ->
                         val active = language.code == selected
@@ -684,15 +804,23 @@ private fun LanguageDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
-                                text = language.name,
+                                text = if (language.code == "auto") {
+                                    stringResource(R.string.auto_detect)
+                                } else {
+                                    language.name
+                                },
                                 style = NeonMono.copy(
-                                    color = if (active) NeonCyan else Color(0xFFE6F7FF),
+                                    color = if (active) NeonCyan else NeonText,
                                     fontSize = 12.sp,
                                 ),
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                text = if (language.code == "auto") "AUTO" else language.code.uppercase(),
+                                text = if (language.code == "auto") {
+                                    stringResource(R.string.label_auto)
+                                } else {
+                                    language.code.uppercase()
+                                },
                                 style = NeonMono.copy(color = NeonDim, fontSize = 10.sp),
                             )
                             if (active) {
@@ -710,6 +838,220 @@ private fun LanguageDialog(
         },
         containerColor = NeonPanel,
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsSheet(
+    settings: AppSettings,
+    onSettingsChange: (AppSettings) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showLanguage by remember { mutableStateOf(false) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = NeonPanel,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Rounded.Palette, contentDescription = null, tint = NeonCyan)
+                Text(
+                    text = stringResource(R.string.settings_title),
+                    style = NeonMono.copy(
+                        color = NeonCyan,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        letterSpacing = 1.sp,
+                    ),
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.settings_theme),
+                style = NeonMono.copy(color = NeonMagenta, fontSize = 11.sp, letterSpacing = 1.sp),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                NeonColorTheme.entries.forEach { theme ->
+                    ThemeChip(
+                        theme = theme,
+                        selected = theme.id == settings.themeId,
+                        onClick = { onSettingsChange(settings.copy(themeId = theme.id)) },
+                    )
+                }
+            }
+
+            HorizontalDivider(color = NeonOutline.copy(alpha = 0.3f))
+
+            Text(
+                text = stringResource(R.string.settings_appearance),
+                style = NeonMono.copy(color = NeonMagenta, fontSize = 11.sp, letterSpacing = 1.sp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                NeonAppearance.entries.forEach { appearance ->
+                    val active = appearance == settings.appearance
+                    OutlinedButton(
+                        onClick = { onSettingsChange(settings.copy(appearance = appearance)) },
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, if (active) NeonCyan else NeonOutline),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = if (active) NeonCyan else NeonDim,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                    ) {
+                        Text(stringResource(appearance.labelRes), style = NeonMono.copy(fontSize = 10.sp))
+                    }
+                }
+            }
+
+            HorizontalDivider(color = NeonOutline.copy(alpha = 0.3f))
+
+            Text(
+                text = stringResource(R.string.settings_language),
+                style = NeonMono.copy(color = NeonMagenta, fontSize = 11.sp, letterSpacing = 1.sp),
+            )
+            val currentLangRes = AppLanguageOptions.firstOrNull { it.first == settings.language }?.second
+                ?: R.string.lang_system
+            OutlinedButton(
+                onClick = { showLanguage = true },
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, NeonCyan),
+            ) {
+                Text(
+                    text = stringResource(currentLangRes),
+                    style = NeonMono.copy(color = NeonCyan, fontSize = 12.sp),
+                    modifier = Modifier.weight(1f),
+                )
+                Text("▾", style = NeonMono.copy(color = NeonCyan, fontSize = 14.sp))
+            }
+        }
+    }
+
+    if (showLanguage) {
+        AlertDialog(
+            onDismissRequest = { showLanguage = false },
+            title = {
+                Text(
+                    stringResource(R.string.settings_language),
+                    style = NeonMono.copy(color = NeonCyan, fontSize = 14.sp),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguage = false }) {
+                    Text(stringResource(R.string.btn_close), style = NeonMono.copy(color = NeonCyan))
+                }
+            },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    items(items = AppLanguageOptions, key = { it.first }) { (code, labelRes) ->
+                        val active = code == settings.language
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSettingsChange(settings.copy(language = code))
+                                    showLanguage = false
+                                }
+                                .background(if (active) NeonCyan.copy(alpha = 0.12f) else Color.Transparent)
+                                .padding(horizontal = 10.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(labelRes),
+                                style = NeonMono.copy(
+                                    color = if (active) NeonCyan else NeonText,
+                                    fontSize = 13.sp,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (active) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = NeonGreen,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            containerColor = NeonPanel,
+        )
+    }
+}
+
+@Composable
+private fun ThemeChip(theme: NeonColorTheme, selected: Boolean, onClick: () -> Unit) {
+    val preview: NeonPalette = theme.dark
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(66.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .background(
+                    Brush.linearGradient(listOf(preview.primary, preview.secondary, preview.tertiary)),
+                    RoundedCornerShape(12.dp),
+                )
+                .then(
+                    if (selected) {
+                        Modifier.background(Color.Transparent)
+                    } else {
+                        Modifier
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .background(preview.background.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+            )
+            if (selected) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        Text(
+            text = stringResource(theme.labelRes),
+            style = NeonMono.copy(
+                color = if (selected) NeonCyan else NeonDim,
+                fontSize = 9.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -738,7 +1080,7 @@ private fun ModelSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "MODELO DE IA LOCAL",
+                text = stringResource(R.string.sheet_models_title),
                 style = NeonMono.copy(
                     color = NeonCyan,
                     fontWeight = FontWeight.Bold,
@@ -747,8 +1089,7 @@ private fun ModelSheet(
                 ),
             )
             Text(
-                text = "Se descarga una sola vez y luego traduce sin internet. " +
-                    "Cuanto más grande, mejor calidad y más lento.",
+                text = stringResource(R.string.sheet_models_desc),
                 style = NeonMono.copy(color = NeonDim, fontSize = 11.sp),
             )
 
@@ -761,7 +1102,7 @@ private fun ModelSheet(
                 }
             }
 
-            HorizontalDivider(color = NeonDim.copy(alpha = 0.3f))
+            HorizontalDivider(color = NeonOutline.copy(alpha = 0.3f))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -775,7 +1116,9 @@ private fun ModelSheet(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
                     Text(
-                        text = if (state.importing) " IMPORTANDO..." else " IMPORTAR .LITERTLM",
+                        text = " " + stringResource(
+                            if (state.importing) R.string.btn_importing else R.string.btn_import,
+                        ),
                         style = NeonMono.copy(fontSize = 10.sp, color = NeonCyan),
                     )
                 }
@@ -783,22 +1126,22 @@ private fun ModelSheet(
                     OutlinedButton(
                         onClick = onSystemSettings,
                         modifier = Modifier.weight(1f),
-                        border = BorderStroke(1.dp, NeonDim),
+                        border = BorderStroke(1.dp, NeonOutline),
                     ) {
-                        Text("MODELOS DEL SISTEMA", style = NeonMono.copy(fontSize = 10.sp, color = NeonDim))
+                        Text(
+                            stringResource(R.string.btn_system_models),
+                            style = NeonMono.copy(fontSize = 10.sp, color = NeonDim),
+                        )
                     }
                 }
             }
 
             Text(
-                text = "La IA local funciona en cualquier Android 8+. ML Kit y el traductor " +
-                    "del sistema se usan solos cuando el dispositivo los tiene. EN LÍNEA no " +
-                    "necesita descargar nada.",
+                text = stringResource(R.string.sheet_models_footer1),
                 style = NeonMono.copy(color = NeonDim, fontSize = 10.sp),
             )
             Text(
-                text = "El dictado y la lectura en voz alta usan los servicios de voz del " +
-                    "sistema: no agrandan el APK y dependen de las voces instaladas.",
+                text = stringResource(R.string.sheet_models_footer2),
                 style = NeonMono.copy(color = NeonDim, fontSize = 10.sp),
             )
         }
@@ -817,7 +1160,7 @@ private fun ModelRow(model: ModelUi, state: TranslateUiState, vm: TranslateViewM
             when {
                 model.selected -> NeonGreen
                 model.installed -> NeonCyan.copy(alpha = 0.6f)
-                else -> NeonDim.copy(alpha = 0.4f)
+                else -> NeonOutline.copy(alpha = 0.4f)
             },
         ),
     ) {
@@ -832,7 +1175,7 @@ private fun ModelRow(model: ModelUi, state: TranslateUiState, vm: TranslateViewM
             ) {
                 Text(
                     text = model.name,
-                    style = NeonMono.copy(color = Color(0xFFE6F7FF), fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                    style = NeonMono.copy(color = NeonText, fontSize = 13.sp, fontWeight = FontWeight.Bold),
                     modifier = Modifier.weight(1f),
                 )
                 Text(
@@ -848,7 +1191,9 @@ private fun ModelRow(model: ModelUi, state: TranslateUiState, vm: TranslateViewM
                 style = NeonMono.copy(color = NeonDim, fontSize = 10.sp),
             )
             Text(
-                text = "${model.size} · ${if (model.installed) "INSTALADO" else "NO DESCARGADO"}",
+                text = "${model.size} · " + stringResource(
+                    if (model.installed) R.string.state_installed else R.string.state_not_downloaded,
+                ),
                 style = NeonMono.copy(color = if (model.installed) NeonGreen else NeonDim, fontSize = 10.sp),
             )
 
@@ -871,20 +1216,29 @@ private fun ModelRow(model: ModelUi, state: TranslateUiState, vm: TranslateViewM
                         style = NeonMono.copy(color = NeonCyan, fontSize = 10.sp),
                     )
                     TextButton(onClick = vm::cancelDownload) {
-                        Text("CANCELAR", style = NeonMono.copy(color = NeonDanger, fontSize = 10.sp))
+                        Text(
+                            stringResource(R.string.btn_cancel),
+                            style = NeonMono.copy(color = NeonDanger, fontSize = 10.sp),
+                        )
                     }
                 }
             } else if (download?.error != null) {
                 Text(
-                    text = "ERROR: ${download.error}",
+                    text = stringResource(R.string.fmt_error, download.error),
                     style = NeonMono.copy(color = NeonDanger, fontSize = 10.sp),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = vm::dismissDownloadError) {
-                        Text("CERRAR", style = NeonMono.copy(color = NeonDim, fontSize = 10.sp))
+                        Text(
+                            stringResource(R.string.btn_close),
+                            style = NeonMono.copy(color = NeonDim, fontSize = 10.sp),
+                        )
                     }
                     TextButton(onClick = { vm.dismissDownloadError(); vm.downloadModel(model.id) }) {
-                        Text("REINTENTAR", style = NeonMono.copy(color = NeonCyan, fontSize = 10.sp))
+                        Text(
+                            stringResource(R.string.btn_retry),
+                            style = NeonMono.copy(color = NeonCyan, fontSize = 10.sp),
+                        )
                     }
                 }
             } else {
@@ -896,11 +1250,14 @@ private fun ModelRow(model: ModelUi, state: TranslateUiState, vm: TranslateViewM
                     if (model.installed) {
                         TextButton(onClick = { vm.deleteModel(model.id) }) {
                             Icon(Icons.Rounded.Delete, contentDescription = null, tint = NeonDanger, modifier = Modifier.size(14.dp))
-                            Text(" BORRAR", style = NeonMono.copy(color = NeonDanger, fontSize = 10.sp))
+                            Text(
+                                " " + stringResource(R.string.btn_delete),
+                                style = NeonMono.copy(color = NeonDanger, fontSize = 10.sp),
+                            )
                         }
                         if (model.selected) {
                             Text(
-                                text = "EN USO",
+                                text = stringResource(R.string.state_in_use),
                                 style = NeonMono.copy(color = NeonGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold),
                                 modifier = Modifier.padding(start = 8.dp),
                             )
@@ -909,7 +1266,10 @@ private fun ModelRow(model: ModelUi, state: TranslateUiState, vm: TranslateViewM
                                 onClick = { vm.selectModel(model.id) },
                                 colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = NeonBg),
                             ) {
-                                Text("USAR", style = NeonMono.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                                Text(
+                                    stringResource(R.string.btn_use),
+                                    style = NeonMono.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                )
                             }
                         }
                     } else if (model.catalog) {
@@ -919,7 +1279,10 @@ private fun ModelRow(model: ModelUi, state: TranslateUiState, vm: TranslateViewM
                             colors = ButtonDefaults.buttonColors(containerColor = NeonGreen, contentColor = NeonBg),
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Text(" DESCARGAR", style = NeonMono.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                            Text(
+                                " " + stringResource(R.string.btn_download),
+                                style = NeonMono.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                            )
                         }
                     }
                 }
@@ -936,7 +1299,7 @@ private fun HistorySection(state: TranslateUiState, vm: TranslateViewModel) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "HISTORIAL (${state.history.size}/12)",
+            text = stringResource(R.string.fmt_history, state.history.size),
             style = NeonMono.copy(
                 color = NeonMagenta,
                 fontWeight = FontWeight.Bold,
@@ -948,13 +1311,13 @@ private fun HistorySection(state: TranslateUiState, vm: TranslateViewModel) {
             onClick = vm::clearHistory,
             enabled = state.history.isNotEmpty(),
         ) {
-            Text("BORRAR TODO", style = NeonMono.copy(fontSize = 10.sp))
+            Text(stringResource(R.string.btn_clear_all), style = NeonMono.copy(fontSize = 10.sp))
         }
     }
 
     if (state.history.isEmpty()) {
         Text(
-            text = "// sin señales guardadas",
+            text = stringResource(R.string.history_empty),
             style = NeonMono.copy(color = NeonDim, fontSize = 11.sp),
         )
         return
@@ -966,14 +1329,14 @@ private fun HistorySection(state: TranslateUiState, vm: TranslateViewModel) {
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
                 colors = CardDefaults.cardColors(containerColor = NeonPanel),
-                border = BorderStroke(1.dp, NeonDim.copy(alpha = 0.4f)),
+                border = BorderStroke(1.dp, NeonOutline.copy(alpha = 0.4f)),
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = "${Languages.label(item.source)} → ${Languages.label(item.target)}",
+                        text = "${languageLabel(item.source)} → ${languageLabel(item.target)}",
                         style = NeonMono.copy(color = NeonMagenta, fontSize = 11.sp),
                     )
                     Text(
@@ -985,7 +1348,7 @@ private fun HistorySection(state: TranslateUiState, vm: TranslateViewModel) {
                         style = NeonMono.copy(color = NeonCyan, fontSize = 12.sp),
                     )
                     Text(
-                        text = item.provider.label,
+                        text = providerLabel(item.provider),
                         style = NeonMono.copy(color = providerColor(item.provider), fontSize = 10.sp),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -997,13 +1360,13 @@ private fun HistorySection(state: TranslateUiState, vm: TranslateViewModel) {
                             },
                             colors = ButtonDefaults.textButtonColors(contentColor = NeonCyan),
                         ) {
-                            Text("REUTILIZAR", style = NeonMono.copy(fontSize = 10.sp))
+                            Text(stringResource(R.string.btn_reuse), style = NeonMono.copy(fontSize = 10.sp))
                         }
                         TextButton(
                             onClick = { vm.removeHistory(item.id) },
                             colors = ButtonDefaults.textButtonColors(contentColor = NeonDanger),
                         ) {
-                            Text("ELIMINAR", style = NeonMono.copy(fontSize = 10.sp))
+                            Text(stringResource(R.string.btn_remove), style = NeonMono.copy(fontSize = 10.sp))
                         }
                     }
                 }
