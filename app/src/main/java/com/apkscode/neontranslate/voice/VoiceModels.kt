@@ -1,14 +1,11 @@
 package com.apkscode.neontranslate.voice
 
 import android.content.Context
+import com.apkscode.neontranslate.data.DownloadSpec
+import com.apkscode.neontranslate.data.FileDownloader
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
 
 data class VoiceModelInfo(
@@ -17,6 +14,7 @@ data class VoiceModelInfo(
     val fileName: String,
     val url: String,
     val sizeBytes: Long,
+    val sha256: String,
     val description: String,
     val languages: Set<String>,
 )
@@ -33,13 +31,16 @@ object VoiceModels {
     const val PREFS = "neontranslate"
     const val KEY_NEURAL_ENABLED = "neural_enabled"
     const val NEURAL_PREFIX = "neural:"
+    private const val USER_AGENT = "NeonTranslate/1.8.0 (Android)"
 
     val kokoro = VoiceModelInfo(
         id = "kokoro-82m",
         name = "Kokoro 82M",
         fileName = "kokoro_int8_fp16.litertlm",
-        url = "https://huggingface.co/litert-community/Kokoro-82M/resolve/main/kokoro_int8_fp16.litertlm",
-        sizeBytes = 294_750_530L,
+        url = "https://huggingface.co/litert-community/Kokoro-82M/resolve/" +
+            "bdb0c6b9f81ad6622711236de0d1f1188b296fca/kokoro_int8_fp16.litertlm",
+        sizeBytes = 294_783_298L,
+        sha256 = "e7b931ee5d4b7104012a838c9eee240d19ea69cb3ca269041a3274f83dbb7fa1",
         description = "54 voces neuronales en 9 idiomas/dialectos, sin conexión.",
         languages = setOf("en", "es", "fr", "it", "pt", "hi", "zh", "ja"),
     )
@@ -149,7 +150,7 @@ object VoiceModels {
 
     fun isInstalled(context: Context): Boolean {
         val file = fileFor(context)
-        return file.isFile && file.length() >= kokoro.sizeBytes - 4096L
+        return file.isFile && file.length() == kokoro.sizeBytes
     }
 
     fun enabled(context: Context): Boolean =
@@ -172,82 +173,21 @@ object VoiceModels {
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         val target = fileFor(context)
-        if (target.isFile && target.length() >= kokoro.sizeBytes - 4096L) {
+        if (isInstalled(context)) {
             onProgress(kokoro.sizeBytes, kokoro.sizeBytes)
             return@withContext target
         }
-        val part = File(target.parentFile, "${kokoro.fileName}.part")
-        downloadFrom(kokoro.url, part, onProgress)
-        if (target.exists()) target.delete()
-        if (!part.renameTo(target)) {
-            part.copyTo(target, overwrite = true)
-            part.delete()
-        }
-        target
-    }
-
-    private suspend fun downloadFrom(
-        url: String,
-        part: File,
-        onProgress: (Long, Long) -> Unit,
-    ) {
-        var existing = if (part.exists()) part.length() else 0L
-        if (existing > kokoro.sizeBytes) {
-            part.delete()
-            existing = 0L
-        }
-        if (existing == kokoro.sizeBytes) {
-            onProgress(existing, existing)
-            return
-        }
-
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 25_000
-            readTimeout = 60_000
-            instanceFollowRedirects = true
-            setRequestProperty("Accept-Encoding", "identity")
-            setRequestProperty("User-Agent", "NeonTranslate/1.6 (Android)")
-            if (existing > 0) setRequestProperty("Range", "bytes=$existing-")
-        }
-
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                val detail = when (code) {
-                    401, 403 -> "La voz no está disponible públicamente."
-                    404 -> "El servidor de la voz no la encuentra."
-                    else -> "HTTP $code"
-                }
-                throw IllegalStateException(detail)
-            }
-            if (code != 206 && existing > 0) {
-                existing = 0L
-                part.delete()
-            }
-            val total = conn.contentLengthLong.takeIf { it > 0 } ?: kokoro.sizeBytes
-            conn.inputStream.use { input ->
-                FileOutputStream(part, existing > 0).use { out ->
-                    val buffer = ByteArray(64 * 1024)
-                    var downloaded = existing
-                    onProgress(downloaded, total)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        out.write(buffer, 0, read)
-                        downloaded += read
-                        onProgress(downloaded, total)
-                    }
-                    out.flush()
-                }
-            }
-            if (part.length() < kokoro.sizeBytes - 4096L) {
-                throw IllegalStateException(
-                    "Descarga incompleta. Pulsa descargar de nuevo para reanudar.",
-                )
-            }
-        } finally {
-            conn.disconnect()
-        }
+        FileDownloader.download(
+            directory = dir(context),
+            spec = DownloadSpec(
+                urls = listOf(kokoro.url),
+                fileName = kokoro.fileName,
+                expectedSize = kokoro.sizeBytes,
+                sha256 = kokoro.sha256,
+                userAgent = USER_AGENT,
+                displayName = kokoro.name,
+            ),
+            onProgress = onProgress,
+        )
     }
 }

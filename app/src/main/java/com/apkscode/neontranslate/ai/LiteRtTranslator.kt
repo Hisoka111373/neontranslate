@@ -3,6 +3,7 @@ package com.apkscode.neontranslate.ai
 import android.content.Context
 import android.util.Log
 import com.apkscode.neontranslate.data.Languages
+import com.apkscode.neontranslate.data.TextChunker
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
@@ -87,8 +88,9 @@ object LiteRtTranslator {
                 throw IllegalStateException("No pude cargar el modelo: ${describe(t)}", t)
             }
 
-            val chunks = chunk(text)
-            val pieces = chunks.map { part ->
+            val chunks = TextChunker.chunk(text, maxBytes = 600)
+            val pieces = chunks.map { chunk ->
+                val part = chunk.text
                 val maxOut = (part.length + 32).coerceIn(64, 384)
                 val config = ConversationConfig(
                     systemInstruction = Contents.of(system),
@@ -116,33 +118,8 @@ object LiteRtTranslator {
                         "El modelo no devolvió una traducción clara. Prueba otro modelo o el modo EN LÍNEA.",
                     )
             }
-            pieces.joinToString(" ").trim()
+            TextChunker.join(chunks, pieces)
         }
-    }
-
-    private fun chunk(text: String): List<String> {
-        if (text.length <= 600) return listOf(text)
-        val sentences = text.split(Regex("(?<=[.!?。！？\\n])\\s+")).filter { it.isNotBlank() }
-        val result = mutableListOf<String>()
-        var current = StringBuilder()
-        for (sentence in sentences) {
-            if (current.isNotEmpty() && current.length + sentence.length > 600) {
-                result.add(current.toString().trim())
-                current = StringBuilder()
-            }
-            if (sentence.length > 600) {
-                if (current.isNotEmpty()) {
-                    result.add(current.toString().trim())
-                    current = StringBuilder()
-                }
-                sentence.chunked(600).forEach { result.add(it) }
-            } else {
-                if (current.isNotEmpty()) current.append(' ')
-                current.append(sentence)
-            }
-        }
-        if (current.isNotEmpty()) result.add(current.toString().trim())
-        return result.ifEmpty { listOf(text) }
     }
 
     private fun clean(raw: String, input: String, source: String, target: String): String? {

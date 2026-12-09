@@ -195,4 +195,16 @@
     <string name="vm_ocr_failed_status">ERROR READING THE IMAGE</string>
     <string name="btn_kawaii_voice">KAWAII VOICE</string>
     <string name="vm_kawaii_on">KAWAII VOICE ON</string>
+    <string name="settings_privacy">PRIVACY</string>
+    <string name="settings_privacy_desc">Online translations send your text to MyMemory or your LibreTranslate server. History and models stay on this device.</string>
+    <string name="settings_version">VERSION %1$s</string>
+    <string name="note_cached">Instant result from cache.</string>
+    <string name="note_same_language">The source and target languages are the same.</string>
+    <string name="note_already_target">The text is already in the target language.</string>
+    <string name="note_offline_fallback">Offline: local engines were used.</string>
+    <string name="note_online_service">Service: %1$s · your text is sent to a third party.</string>
+    <string name="note_mlkit">Google model on device.</string>
+    <string name="note_dictionary_phrase">Built-in basic translation.</string>
+    <string name="note_dictionary_words">Basic word-by-word translation.</string>
+    <string name="note_local_model">Translated on device · %1$s</string>
 </resources>

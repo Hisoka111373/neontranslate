@@ -22,16 +22,25 @@ import kotlin.coroutines.resumeWithException
  */
 object MlKitTranslator {
 
-    private val languageIdentifier by lazy { LanguageIdentification.getClient() }
+    private var languageIdentifier: LanguageIdentification? = null
     private val translators = HashMap<String, Translator>()
     private val translateLock = Mutex()
+    private var closed = false
 
     fun supports(code: String): Boolean =
         code != "auto" && TranslateLanguage.fromLanguageTag(code) != null
 
+    @Synchronized
+    private fun identifier(): LanguageIdentification {
+        closed = false
+        return languageIdentifier ?: LanguageIdentification.getClient().also {
+            languageIdentifier = it
+        }
+    }
+
     suspend fun identify(text: String): String? {
         val result = try {
-            withTimeoutOrNull(8_000) { languageIdentifier.identifyLanguage(text).await() }
+            withTimeoutOrNull(8_000) { identifier().identifyLanguage(text).await() }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -52,6 +61,10 @@ object MlKitTranslator {
 
         val key = "$sourceLanguage>$targetLanguage"
         val translator = translateLock.withLock {
+            if (closed) {
+                closed = false
+                translators.clear()
+            }
             translators[key] ?: runCatching {
                 Translation.getClient(
                     TranslatorOptions.Builder()
@@ -88,9 +101,13 @@ object MlKitTranslator {
         }
     }
 
+    @Synchronized
     fun closeAll() {
         translators.values.forEach { runCatching { it.close() } }
         translators.clear()
+        runCatching { languageIdentifier?.close() }
+        languageIdentifier = null
+        closed = true
     }
 
     private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->

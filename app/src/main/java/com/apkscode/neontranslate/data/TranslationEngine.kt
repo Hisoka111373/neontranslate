@@ -7,7 +7,6 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.CancellationSignal
-import android.text.Html
 import android.view.translation.TranslationCapability
 import android.view.translation.TranslationContext
 import android.view.translation.TranslationManager
@@ -18,6 +17,8 @@ import android.view.translation.TranslationSpec
 import android.view.translation.Translator
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import com.apkscode.neontranslate.LocaleHelper
+import com.apkscode.neontranslate.R
 import com.apkscode.neontranslate.ai.LiteRtTranslator
 import com.apkscode.neontranslate.ai.LocalModels
 import com.apkscode.neontranslate.offline.OfflineDictionary
@@ -28,11 +29,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import java.util.function.Consumer
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -61,6 +58,7 @@ data class TranslationResult(
     val confidence: Float = 0f,
     val error: String? = null,
     val note: String? = null,
+    val cacheable: Boolean = true,
 )
 
 object TranslationEngine {
@@ -79,16 +77,19 @@ object TranslationEngine {
         input: String,
     ): String = "${mode.name}|$sourceCode|$targetCode|$input"
 
-    private fun cached(key: String): TranslationResult? = synchronized(cache) {
+    private fun cached(key: String, context: Context): TranslationResult? = synchronized(cache) {
         val value = cache[key] ?: return@synchronized null
-        value.copy(note = value.note ?: "Resultado instantáneo desde caché.")
+        value.copy(
+            note = value.note ?: LocaleHelper.wrap(context).getString(R.string.note_cached),
+            cacheable = false,
+        )
     }
 
     private fun store(key: String, result: TranslationResult) {
         if (
+            result.cacheable &&
             result.error == null &&
-            result.text.isNotBlank() &&
-            result.note?.contains("Sin conexión", ignoreCase = true) != true
+            result.text.isNotBlank()
         ) {
             synchronized(cache) { cache[key] = result }
         }
@@ -121,12 +122,12 @@ object TranslationEngine {
                 provider = TranslationProvider.LOCAL_AI,
                 sourceCode = sourceCode,
                 targetCode = targetCode,
-                note = "El idioma de origen y destino es el mismo.",
+                note = LocaleHelper.wrap(context).getString(R.string.note_same_language),
             )
         }
 
         val key = cacheKey(mode, sourceCode, targetCode, input)
-        cached(key)?.let { return@withContext it }
+        cached(key, context)?.let { return@withContext it }
 
         val online = isOnline(context)
         val detections = detect(context, input, sourceCode)
@@ -139,7 +140,7 @@ object TranslationEngine {
                 targetCode = targetCode,
                 detectedCode = if (sourceCode == "auto") detected.code else null,
                 confidence = detected.confidence,
-                note = "El texto ya está en el idioma de destino.",
+                note = LocaleHelper.wrap(context).getString(R.string.note_already_target),
             )
         }
 
@@ -193,7 +194,11 @@ object TranslationEngine {
                     if (fallback.error == null) {
                         fallback
                     } else if (!online) {
-                        fallback.copy(note = "Sin conexión: se usaron los motores locales.")
+                        fallback.copy(
+                            note = LocaleHelper.wrap(context)
+                                .getString(R.string.note_offline_fallback),
+                            cacheable = false,
+                        )
                     } else {
                         onlineResult ?: fallback
                     }
@@ -247,16 +252,20 @@ object TranslationEngine {
         for (candidate in detections.take(3)) {
             try {
                 val translated = translateOnline(input, candidate.code, targetCode)
-                if (translated.isNotBlank()) {
+                if (translated.text.isNotBlank()) {
                     return TranslationResult(
-                        text = translated,
+                        text = translated.text,
                         provider = TranslationProvider.ONLINE,
                         sourceCode = candidate.code,
                         targetCode = targetCode,
                         detectedCode = if (sourceCode == "auto") candidate.code else null,
                         confidence = candidate.confidence,
+                        note = LocaleHelper.wrap(context)
+                            .getString(R.string.note_online_service, translated.service),
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 errors.add(e.message ?: "Error de red")
             }
@@ -299,7 +308,7 @@ object TranslationEngine {
                     targetCode = targetCode,
                     detectedCode = if (sourceCode == "auto") candidate.code else null,
                     confidence = candidate.confidence,
-                    note = "Modelo de Google en el dispositivo.",
+                    note = LocaleHelper.wrap(context).getString(R.string.note_mlkit),
                 )
             }
         }
@@ -345,7 +354,7 @@ object TranslationEngine {
                     targetCode = targetCode,
                     detectedCode = if (sourceCode == "auto") candidate.code else null,
                     confidence = candidate.confidence,
-                    note = "Traducción básica integrada.",
+                    note = LocaleHelper.wrap(context).getString(R.string.note_dictionary_phrase),
                 )
             }
         }
@@ -360,7 +369,7 @@ object TranslationEngine {
                     targetCode = targetCode,
                     detectedCode = if (sourceCode == "auto") candidate.code else null,
                     confidence = candidate.confidence,
-                    note = "Traducción básica palabra por palabra.",
+                    note = LocaleHelper.wrap(context).getString(R.string.note_dictionary_words),
                 )
             }
         }
@@ -414,122 +423,31 @@ object TranslationEngine {
             targetCode = targetCode,
             detectedCode = if (sourceCode == "auto") detected.code else null,
             confidence = detected.confidence,
-            note = "Traducido en el dispositivo · ${LocalModels.nameFor(context, model)}",
+            note = LocaleHelper.wrap(context).getString(
+                R.string.note_local_model,
+                LocalModels.nameFor(context, model),
+            ),
         )
     }
 
-    private suspend fun translateOnline(text: String, source: String, target: String): String =
-        coroutineScope {
-            val semaphore = Semaphore(2)
-            val translated = chunk(text).map { part ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit { translateOnlineChunk(part, source, target) }
-                }
+    private suspend fun translateOnline(
+        text: String,
+        source: String,
+        target: String,
+    ): OnlineResult = coroutineScope {
+        val chunks = TextChunker.chunk(text)
+        val semaphore = Semaphore(2)
+        val results = chunks.map { chunk ->
+            async(Dispatchers.IO) {
+                semaphore.withPermit { OnlineTranslator.translate(chunk.text, source, target) }
             }
-            translated.awaitAll().joinToString(" ")
-        }
-
-    private fun translateOnlineChunk(part: String, source: String, target: String): String {
-        val google = runCatching { translateGoogleChunk(part, source, target) }.getOrNull()
-        if (!google.isNullOrBlank()) return google
-        return translateMyMemoryChunk(part, source, target)
+        }.awaitAll()
+        val services = results.map { it.service }.distinct().joinToString(" + ")
+        OnlineResult(
+            text = TextChunker.join(chunks, results.map { it.text }),
+            service = services.ifBlank { "online" },
+        )
     }
-
-    private fun translateGoogleChunk(part: String, source: String, target: String): String {
-        val url = "https://translate.googleapis.com/translate_a/single?client=gtx" +
-            "&sl=${URLEncoder.encode(source, "UTF-8")}" +
-            "&tl=${URLEncoder.encode(target, "UTF-8")}" +
-            "&dt=t&q=${URLEncoder.encode(part, "UTF-8")}"
-        val connection = URL(url).openConnection() as HttpURLConnection
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 12_000
-        connection.readTimeout = 20_000
-        connection.setRequestProperty("User-Agent", "NeonTranslate/1.6 (Android)")
-        val body = try {
-            connection.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            connection.disconnect()
-        }
-        val root = org.json.JSONArray(body)
-        val sentences = root.optJSONArray(0)
-            ?: throw IllegalStateException("El servicio no devolvió una traducción.")
-        val text = StringBuilder()
-        for (i in 0 until sentences.length()) {
-            val row = sentences.optJSONArray(i) ?: continue
-            val value = row.optString(0, "")
-            if (value.isNotBlank()) text.append(value)
-        }
-        val result = text.toString().trim()
-        if (result.isBlank()) {
-            throw IllegalStateException("El servicio no devolvió una traducción.")
-        }
-        return result
-    }
-
-    private fun translateMyMemoryChunk(part: String, source: String, target: String): String {
-        val url = "https://api.mymemory.translated.net/get?q=${
-            URLEncoder.encode(part, "UTF-8")
-        }&langpair=${URLEncoder.encode(source, "UTF-8")}%7C${URLEncoder.encode(target, "UTF-8")}&mt=1"
-        val connection = URL(url).openConnection() as HttpURLConnection
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 12_000
-        connection.readTimeout = 20_000
-        connection.setRequestProperty("User-Agent", "NeonTranslate/1.2 (Android)")
-        val body = connection.inputStream.bufferedReader().use { it.readText() }
-        connection.disconnect()
-        val json = JSONObject(body)
-        val status = json.optInt("responseStatus", 500)
-        if (status != 200) {
-            throw IllegalStateException(json.optString("responseDetails", "Error del servicio"))
-        }
-        val fallback = json.optJSONObject("responseData")?.optString("translatedText").orEmpty()
-        val matches = json.optJSONArray("matches")
-        var best = ""
-        var bestScore = Double.NEGATIVE_INFINITY
-        if (matches != null) {
-            for (i in 0 until matches.length()) {
-                val match = matches.optJSONObject(i) ?: continue
-                val matchTarget = match.optString("target", "")
-                if (matchTarget.isNotBlank() && !matchTarget.startsWith(target, ignoreCase = true)) continue
-                val raw = match.optString("translation", "")
-                if (raw.isBlank()) continue
-                val clean = decode(raw)
-                var score = match.optString("quality", "0").toDoubleOrNull() ?: 0.0
-                if (clean.contains('"') || clean.contains("WARNING", ignoreCase = true)) score -= 60.0
-                if (clean.length > part.length * 4) score -= 20.0
-                if (clean.equals(part, ignoreCase = true) && source != target) score -= 30.0
-                if (score > bestScore) {
-                    bestScore = score
-                    best = clean
-                }
-            }
-        }
-        val result = if (best.isNotBlank()) best else decode(fallback)
-        if (result.isBlank() || result.contains("MYMEMORY WARNING", ignoreCase = true)) {
-            throw IllegalStateException("El servicio no devolvió una traducción.")
-        }
-        return result
-    }
-
-    private fun chunk(text: String): List<String> {
-        val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }
-        val result = mutableListOf<String>()
-        var current = ""
-        words.forEach { word ->
-            val candidate = if (current.isEmpty()) word else "$current $word"
-            if (candidate.toByteArray(Charsets.UTF_8).size <= 450) {
-                current = candidate
-            } else {
-                if (current.isNotBlank()) result.add(current)
-                current = word
-            }
-        }
-        if (current.isNotBlank()) result.add(current)
-        return result.ifEmpty { listOf(text) }
-    }
-
-    private fun decode(value: String): String =
-        Html.fromHtml(value, Html.FROM_HTML_MODE_LEGACY).toString().trim()
 
     @RequiresApi(Build.VERSION_CODES.S)
     private suspend fun translateOnDevice(

@@ -3,14 +3,12 @@ package com.apkscode.neontranslate.ai
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.apkscode.neontranslate.data.DownloadSpec
+import com.apkscode.neontranslate.data.FileDownloader
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
 
 data class LocalModelInfo(
@@ -19,6 +17,7 @@ data class LocalModelInfo(
     val fileName: String,
     val urls: List<String>,
     val sizeBytes: Long,
+    val sha256: String,
     val description: String,
     val badge: String,
 )
@@ -28,16 +27,24 @@ object LocalModels {
     const val PREFS = "neontranslate_ai"
     const val KEY_SELECTED = "selected_model"
     const val KEY_SELECTED_PATH = "selected_model_path"
+    private const val USER_AGENT = "NeonTranslate/1.8.0 (Android)"
 
+    /**
+     * URLs fijadas a un commit de Hugging Face (no a `main`) y SHA-256 del
+     * archivo LFS. Así una actualización remota no puede introducir un modelo
+     * distinto sin que la app lo detecte.
+     */
     val catalog: List<LocalModelInfo> = listOf(
         LocalModelInfo(
             id = "gemma-270m",
             name = "Gemma 3 270M",
             fileName = "gemma3-270m-it.litertlm",
             urls = listOf(
-                "https://huggingface.co/warped-community/gemma-3-270m-it-litert-lm/resolve/main/gemma-3-270m-it.litertlm",
+                "https://huggingface.co/warped-community/gemma-3-270m-it-litert-lm/resolve/" +
+                    "097476ffea7815326d665251ef8716a264673b1d/gemma-3-270m-it.litertlm",
             ),
             sizeBytes = 304_005_120L,
+            sha256 = "757e9119fa5bd667a2774fb470ac4afcd3190a21c677f8e69a5d6bc908abdd63",
             description = "El más rápido y ligero. Ideal para frases cortas y viajes.",
             badge = "ULTRALIGERO",
         ),
@@ -46,10 +53,12 @@ object LocalModels {
             name = "Qwen3 0.6B",
             fileName = "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
             urls = listOf(
-                "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/main/qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
-                "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/main/qwen3_0.6b_q4_block32_ekv1280.litertlm",
+                "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/" +
+                    "01d8620f3233a158edc2aa2c84f5d5e3fa0c02c0/" +
+                    "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
             ),
             sizeBytes = 347_251_840L,
+            sha256 = "2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139",
             description = "Equilibrio entre velocidad y calidad. Más de 100 idiomas.",
             badge = "EQUILIBRADO",
         ),
@@ -58,10 +67,11 @@ object LocalModels {
             name = "Gemma 3 1B",
             fileName = "gemma3-1b-it-int4.litertlm",
             urls = listOf(
-                "https://huggingface.co/lotapa/gemma3-1b-it-int4.litertlm/resolve/main/gemma3-1b-it-int4.litertlm",
-                "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/gemma3-1b-it-int4.litertlm",
+                "https://huggingface.co/lotapa/gemma3-1b-it-int4.litertlm/resolve/" +
+                    "f3fe59d444eaee1d86b6c43677d0b261295bdaea/gemma3-1b-it-int4.litertlm",
             ),
             sizeBytes = 584_417_280L,
+            sha256 = "1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be",
             description = "Mejor calidad en frases largas. Necesita más espacio y RAM.",
             badge = "CALIDAD",
         ),
@@ -77,7 +87,7 @@ object LocalModels {
 
     fun isInstalled(context: Context, model: LocalModelInfo): Boolean {
         val file = fileFor(context, model)
-        return file.isFile && file.length() > 1024 * 1024
+        return file.isFile && file.length() == model.sizeBytes
     }
 
     fun installed(context: Context): List<File> =
@@ -124,8 +134,9 @@ object LocalModels {
      */
     fun activeModel(context: Context): File? {
         selectedFile(context)?.let { return it }
-        val chosen = selected(context)?.let { fileFor(context, it) }
-        if (chosen != null && chosen.isFile && chosen.length() > 1024 * 1024) return chosen
+        selected(context)?.let { model ->
+            if (isInstalled(context, model)) return fileFor(context, model)
+        }
         return installed(context).firstOrNull()
     }
 
@@ -143,96 +154,20 @@ object LocalModels {
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         if (isInstalled(context, model)) return@withContext fileFor(context, model)
-        val dir = modelsDir(context)
-        val target = File(dir, model.fileName)
-        val part = File(dir, model.fileName + ".part")
-
-        var lastError = "Sin conexión con el servidor."
-        for (url in model.urls) {
-            try {
-                downloadFrom(url, part, model, onProgress)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                lastError = e.message ?: lastError
-                continue
-            }
-            if (target.exists()) target.delete()
-            if (!part.renameTo(target)) {
-                part.copyTo(target, overwrite = true)
-                part.delete()
-            }
-            setSelected(context, model)
-            return@withContext target
-        }
-        throw IllegalStateException(lastError)
-    }
-
-    private suspend fun downloadFrom(
-        url: String,
-        part: File,
-        model: LocalModelInfo,
-        onProgress: (Long, Long) -> Unit,
-    ) {
-        var existing = if (part.exists()) part.length() else 0L
-        if (model.sizeBytes > 0 && existing > model.sizeBytes) {
-            part.delete()
-            existing = 0L
-        }
-        if (model.sizeBytes > 0 && existing == model.sizeBytes) {
-            onProgress(existing, existing)
-            return
-        }
-
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 25_000
-            readTimeout = 60_000
-            instanceFollowRedirects = true
-            setRequestProperty("Accept-Encoding", "identity")
-            setRequestProperty("User-Agent", "NeonTranslate/1.1 (Android)")
-            if (existing > 0) setRequestProperty("Range", "bytes=$existing-")
-        }
-
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                val detail = when (code) {
-                    401, 403 -> "El modelo no está disponible públicamente."
-                    404 -> "El servidor del modelo no lo encuentra."
-                    else -> "HTTP $code"
-                }
-                throw IllegalStateException(detail)
-            }
-            if (code != 206 && existing > 0) {
-                existing = 0L
-                part.delete()
-            }
-            val total = if (model.sizeBytes > 0) model.sizeBytes else conn.contentLengthLong
-            conn.inputStream.use { input ->
-                FileOutputStream(part, existing > 0).use { out ->
-                    val buffer = ByteArray(64 * 1024)
-                    var downloaded = existing
-                    onProgress(downloaded, total)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        out.write(buffer, 0, read)
-                        downloaded += read
-                        onProgress(downloaded, total)
-                    }
-                    out.flush()
-                }
-            }
-            if (model.sizeBytes > 0 && part.length() != model.sizeBytes) {
-                throw IllegalStateException(
-                    "Descarga incompleta (${humanSize(part.length())} de ${humanSize(model.sizeBytes)}). " +
-                        "Pulsa descargar de nuevo para reanudar.",
-                )
-            }
-        } finally {
-            conn.disconnect()
-        }
+        val target = FileDownloader.download(
+            directory = modelsDir(context),
+            spec = DownloadSpec(
+                urls = model.urls,
+                fileName = model.fileName,
+                expectedSize = model.sizeBytes,
+                sha256 = model.sha256,
+                userAgent = USER_AGENT,
+                displayName = model.name,
+            ),
+            onProgress = onProgress,
+        )
+        setSelected(context, model)
+        target
     }
 
     suspend fun importFromUri(context: Context, uri: Uri): File = withContext(Dispatchers.IO) {

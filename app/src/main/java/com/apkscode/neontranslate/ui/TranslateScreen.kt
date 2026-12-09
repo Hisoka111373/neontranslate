@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.apkscode.neontranslate.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1515,6 +1516,21 @@ private fun SettingsSheet(
                 )
                 Text("▾", style = NeonMono.copy(color = NeonCyan, fontSize = 14.sp))
             }
+
+            HorizontalDivider(color = NeonOutline.copy(alpha = 0.3f))
+
+            Text(
+                text = stringResource(R.string.settings_privacy),
+                style = NeonMono.copy(color = NeonMagenta, fontSize = 11.sp, letterSpacing = 1.sp),
+            )
+            Text(
+                text = stringResource(R.string.settings_privacy_desc),
+                style = NeonMono.copy(color = NeonDim, fontSize = 10.sp),
+            )
+            Text(
+                text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
+                style = NeonMono.copy(color = NeonDim, fontSize = 9.sp, letterSpacing = 1.sp),
+            )
         }
     }
 

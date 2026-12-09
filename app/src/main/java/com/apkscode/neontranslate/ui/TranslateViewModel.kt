@@ -23,9 +23,12 @@ import com.apkscode.neontranslate.LocaleHelper
 import com.apkscode.neontranslate.ai.LiteRtTranslator
 import com.apkscode.neontranslate.ai.LocalModelInfo
 import com.apkscode.neontranslate.ai.LocalModels
+import com.apkscode.neontranslate.data.HistoryStore
 import com.apkscode.neontranslate.data.LanguageDetector
 import com.apkscode.neontranslate.data.Languages
+import com.apkscode.neontranslate.data.MlKitTranslator
 import com.apkscode.neontranslate.data.TranslationEngine
+import com.apkscode.neontranslate.data.TranslationHistoryItem
 import com.apkscode.neontranslate.data.TranslationMode
 import com.apkscode.neontranslate.data.TranslationProvider
 import com.apkscode.neontranslate.ocr.ImageTextRecognizer
@@ -43,15 +46,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
-
-data class HistoryItem(
-    val id: Long,
-    val source: String,
-    val target: String,
-    val input: String,
-    val output: String,
-    val provider: TranslationProvider,
-)
 
 data class ModelUi(
     val id: String,
@@ -89,7 +83,7 @@ data class TranslateUiState(
     val confidence: Float = 0f,
     val note: String? = null,
     val error: String? = null,
-    val history: List<HistoryItem> = emptyList(),
+    val history: List<TranslationHistoryItem> = emptyList(),
     val detectedPreview: String = "",
     val hasLocalModel: Boolean = false,
     val activeModelName: String = "",
@@ -115,10 +109,11 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
     private val _uiState = MutableStateFlow(TranslateUiState())
     val uiState: StateFlow<TranslateUiState> = _uiState.asStateFlow()
 
-    private var nextId = 0L
+    private var nextId = 1L
     private var downloadJob: Job? = null
     private var neuralJob: Job? = null
     private val prefs = application.getSharedPreferences("neontranslate", Context.MODE_PRIVATE)
+    private val historyStore = HistoryStore(application)
     private var voiceSpeaker: VoiceSpeaker? = null
     private var recognizer: SpeechRecognizer? = null
     private var voiceSpeakPending = false
@@ -142,8 +137,11 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             TranslationMode.valueOf(prefs.getString("mode", TranslationMode.AUTO.name)!!)
         }.getOrDefault(TranslationMode.AUTO)
         val autoSpeak = prefs.getBoolean("auto_speak", false)
+        val savedHistory = historyStore.load()
+        nextId = (savedHistory.maxOfOrNull { it.id } ?: 0L) + 1
         _uiState.update {
             it.copy(
+                history = savedHistory,
                 source = if (Languages.isSupported(source)) source else "auto",
                 target = if (Languages.isSupported(target) && target != "auto") target else "es",
                 mode = mode,
@@ -393,7 +391,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                         status = message,
                         history = if (translated.isNotEmpty()) {
                             listOf(
-                                HistoryItem(
+                                TranslationHistoryItem(
                                     id = nextId++,
                                     source = result.sourceCode,
                                     target = result.targetCode,
@@ -407,6 +405,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                         },
                     )
                 }
+                if (translated.isNotEmpty()) persistHistory()
                 val shouldSpeak = voiceSpeakPending || snapshot.autoSpeak
                 voiceSpeakPending = false
                 if (shouldSpeak && result.error == null && translated.isNotEmpty()) {
@@ -418,6 +417,8 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                         voiceName = snapshot.voiceName,
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 voiceSpeakPending = false
                 val message = e.message?.takeIf { it.isNotBlank() } ?: str(R.string.vm_unexpected)
@@ -469,6 +470,8 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 }
                 translate(appContext)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val message = e.message?.takeIf { it.isNotBlank() } ?: str(R.string.vm_ocr_failed)
                 _uiState.update {
@@ -590,6 +593,8 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                         status = str(R.string.fmt_vm_model_imported, LocalModels.nameFor(context, file).uppercase()),
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -918,6 +923,9 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
         recognizer = null
         voiceSpeaker?.shutdown()
         voiceSpeaker = null
+        MlKitTranslator.closeAll()
+        LiteRtTranslator.close()
+        TranslationEngine.clearCache()
         super.onCleared()
     }
 
@@ -984,10 +992,19 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
                 status = str(R.string.vm_entry_deleted),
             )
         }
+        persistHistory()
     }
 
     fun clearHistory() {
         _uiState.update { it.copy(history = emptyList(), status = str(R.string.vm_history_cleared)) }
+        persistHistory()
+    }
+
+    private fun persistHistory() {
+        val snapshot = _uiState.value.history
+        viewModelScope.launch(Dispatchers.IO) {
+            historyStore.save(snapshot)
+        }
     }
 
     private fun preview(value: String): String =
