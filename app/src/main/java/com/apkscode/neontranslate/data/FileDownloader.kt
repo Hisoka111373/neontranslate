@@ -41,8 +41,13 @@ object FileDownloader {
         val part = File(directory, spec.fileName + ".part")
 
         if (spec.expectedSize > 0 && target.isFile && target.length() == spec.expectedSize) {
-            onProgress(spec.expectedSize, spec.expectedSize)
-            return@withContext target
+            val intact = spec.sha256.isBlank() ||
+                Crypto.sha256(target).equals(spec.sha256, ignoreCase = true)
+            if (intact) {
+                onProgress(spec.expectedSize, spec.expectedSize)
+                return@withContext target
+            }
+            target.delete()
         }
 
         if (spec.expectedSize > 0) {

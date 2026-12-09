@@ -99,6 +99,9 @@ en `app/src/main/java/com/apkscode/neontranslate/ai/LocalModels.kt` y
 y verifica el SHA-256 antes de renombrar el archivo definitivo. Si un archivo no
 coincide se borra y se reintenta una vez.
 
+Consulta [MODELS.md](MODELS.md) para ver licencias, procedencia y cómo actualizar
+el catálogo.
+
 ## Tests
 
 ```bash

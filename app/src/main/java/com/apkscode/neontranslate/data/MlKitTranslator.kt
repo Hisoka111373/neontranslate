@@ -3,6 +3,7 @@ package com.apkscode.neontranslate.data
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.languageid.LanguageIdentification
+import com.google.mlkit.nl.languageid.LanguageIdentifier
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
@@ -22,7 +23,7 @@ import kotlin.coroutines.resumeWithException
  */
 object MlKitTranslator {
 
-    private var languageIdentifier: LanguageIdentification? = null
+    private var languageIdentifier: LanguageIdentifier? = null
     private val translators = HashMap<String, Translator>()
     private val translateLock = Mutex()
     private var closed = false
@@ -31,7 +32,7 @@ object MlKitTranslator {
         code != "auto" && TranslateLanguage.fromLanguageTag(code) != null
 
     @Synchronized
-    private fun identifier(): LanguageIdentification {
+    private fun identifier(): LanguageIdentifier {
         closed = false
         return languageIdentifier ?: LanguageIdentification.getClient().also {
             languageIdentifier = it
