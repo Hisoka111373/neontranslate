@@ -11,3 +11,7 @@
 
 -dontwarn org.slf4j.**
 -dontwarn com.google.auto.value.**
+
+# tasks-audio referencia protos de MediaPipe que no vienen en el AAR.
+# No se usan en tiempo de ejecución, solo se enlazan desde clases internas.
+-dontwarn com.google.mediapipe.**
