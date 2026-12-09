@@ -93,9 +93,12 @@ servidor **LibreTranslate** como terceros.
 Necesitas:
 
 - **Icono**: PNG 512×512, sin transparencia.
-  Exporta el icono adaptativo del proyecto (`res/mipmap-anydpi-v26`) a 512×512.
+  Ya incluido en `store/icon-512.png` (regenéralo con
+  `python3 scripts/make-store-assets.py`).
 - **Gráfico destacado**: PNG/JPG 1024×500.
+  Ya incluido en `store/feature-graphic-1024x500.png`.
 - **Capturas de teléfono**: entre 2 y 8, mínimo 320 px de lado, máximo 3840 px.
+  Deben ser capturas reales de la app (ver `store/README.md`).
 - **Nombre** (máx. 30 caracteres): `NeonTranslate`.
 - **Descripción corta** (máx. 80 caracteres).
 - **Descripción completa** (máx. 4000 caracteres).
