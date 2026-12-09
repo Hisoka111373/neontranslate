@@ -5,11 +5,15 @@ funcionar sin conexión con modelos de IA locales y para usar servicios de
 traducción remotos solo cuando tú lo decidas.
 
 <p align="left">
+  <a href="https://github.com/Hisoka111373/neontranslate/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Hisoka111373/neontranslate/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/Hisoka111373/neontranslate/releases/latest"><img alt="Última versión" src="https://img.shields.io/github/v/release/Hisoka111373/neontranslate?color=cyan"></a>
   <img alt="Android" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white">
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white">
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white">
   <img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-cyan">
 </p>
+
+> **Descarga:** [APK firmado de la última versión](https://github.com/Hisoka111373/neontranslate/releases/latest)
 
 ## Características
 
@@ -31,6 +35,8 @@ traducción remotos solo cuando tú lo decidas.
 | Herramienta | Versión |
 |---|---|
 | JDK | 21 |
+| Gradle | 9.6.0 (wrapper incluido) |
+| AGP | 9.4.1 |
 | Android SDK | API 36 (compileSdk/targetSdk) |
 | Android mínimo | 8.0 (API 28) |
 | Arquitectura | `arm64-v8a` |
@@ -84,6 +90,27 @@ texto a un tercero:
 
 Si no se configura, la app usa MyMemory (con cuota y aviso de privacidad en el
 propio resultado). La app **no** incluye claves de API.
+
+### Publicar una release
+
+El workflow `.github/workflows/release.yml` se dispara al empujar un tag `v*`:
+
+```bash
+git tag -a v1.8.0 -m "NeonTranslate 1.8.0"
+git push origin v1.8.0
+```
+
+Configura estos secretos en **Settings → Secrets and variables → Actions**:
+
+| Secreto | Contenido |
+|---|---|
+| `NEON_KEYSTORE_BASE64` | `base64 -w0 neontranslate-release.jks` |
+| `NEON_STORE_PASSWORD` | contraseña de la keystore |
+| `NEON_KEY_ALIAS` | alias (por defecto `neontranslate`) |
+| `NEON_KEY_PASSWORD` | contraseña de la clave |
+
+El workflow firma el APK y crea la release con notas generadas. Nunca subas la
+keystore al repositorio.
 
 ## Modelos y verificación
 
