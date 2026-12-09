@@ -1,7 +1,37 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// La firma se lee de keystore.properties (ignorado por Git) o de variables de
+// entorno. Nunca se guardan contraseñas ni la keystore dentro del repositorio.
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use(keystoreProperties::load)
+}
+
+fun signingValue(property: String, environment: String): String? =
+    providers.environmentVariable(environment).orNull?.takeIf { it.isNotBlank() }
+        ?: keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() }
+
+val storeFilePath = signingValue("storeFile", "NEON_KEYSTORE_FILE")
+val storePasswordValue = signingValue("storePassword", "NEON_STORE_PASSWORD")
+val keyAliasValue = signingValue("keyAlias", "NEON_KEY_ALIAS")
+val keyPasswordValue = signingValue("keyPassword", "NEON_KEY_PASSWORD")
+val hasReleaseSigning = storeFilePath != null &&
+    storePasswordValue != null &&
+    keyAliasValue != null &&
+    keyPasswordValue != null &&
+    rootProject.file(storeFilePath).isFile
+
+fun String.asBuildConfigString(): String =
+    "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+val libreTranslateUrl = providers.gradleProperty("neonLibreTranslateUrl").orNull.orEmpty()
+val libreTranslateApiKey = providers.gradleProperty("neonLibreTranslateApiKey").orNull.orEmpty()
 
 android {
     namespace = "com.apkscode.neontranslate"
@@ -11,31 +41,44 @@ android {
         applicationId = "com.apkscode.neontranslate"
         minSdk = 28
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 9
+        versionName = "1.8.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
+
+        // Servicio opcional de traducción autoalojado (LibreTranslate).
+        // Se puede configurar con -PneonLibreTranslateUrl=https://...
+        // o con la variable de repositorio LIBRE_TRANSLATE_URL en CI.
+        buildConfigField("String", "LIBRE_TRANSLATE_URL", libreTranslateUrl.asBuildConfigString())
+        buildConfigField("String", "LIBRE_TRANSLATE_API_KEY", libreTranslateApiKey.asBuildConfigString())
     }
 
     signingConfigs {
-        create("release") {
-            storeFile = file("neontranslate-release.jks")
-            storePassword = "neontranslate"
-            keyAlias = "neontranslate"
-            keyPassword = "neontranslate"
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(storeFilePath!!)
+                storePassword = storePasswordValue
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
         }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
-            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
         }
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            // La clave de release no se usa nunca para debug.
+            isMinifyEnabled = false
         }
     }
 
@@ -50,6 +93,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     androidResources {
@@ -59,10 +103,19 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/DEPENDENCIES"
+            excludes += "/META-INF/INDEX.LIST"
         }
         jniLibs {
             useLegacyPackaging = true
         }
+    }
+
+    lint {
+        abortOnError = true
+        warningsAsErrors = false
+        checkReleaseBuilds = true
+        disable += setOf("GradleDependency", "NewerVersionAvailable")
     }
 }
 
@@ -92,4 +145,7 @@ dependencies {
     implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
     implementation("com.google.mlkit:text-recognition-korean:16.0.1")
     implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

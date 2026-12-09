@@ -1,7 +1,31 @@
+# Gradle / Android
 .gradle/
 .kotlin/
 build/
+captures/
 local.properties
-.idea/
 *.iml
+.idea/
 .DS_Store
+
+# Firma y secretos (NUNCA subir al repo)
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+.env
+.env.*
+
+# Artefactos de build
+*.apk
+*.aab
+*.aar
+apk/
+output.json
+mapping.txt
+*.hprof
+*.log
+
+# Modelos y descargas locales
+*.litertlm
+*.part
