@@ -1,4 +1,4 @@
-.PHONY: help test lint build bundle check models secrets version
+.PHONY: help test lint build bundle check models secrets version assets
 
 help:
 	@echo "test     - tests unitarios"
@@ -9,6 +9,7 @@ help:
 	@echo "models   - verifica el catálogo contra Hugging Face"
 	@echo "secrets  - busca secretos con gitleaks (si está instalado)"
 	@echo "version  - sube versionCode/versionName"
+	@echo "assets   - genera icono y gráfico para Play Store"
 
 test:
 	./gradlew testDebugUnitTest
@@ -30,6 +31,9 @@ models:
 version:
 	@test -n "$(BUMP)" || { echo "Uso: make version BUMP=patch|minor|major"; exit 1; }
 	python3 scripts/bump-version.py $(BUMP)
+
+assets:
+	python3 scripts/make-store-assets.py
 
 secrets:
 	@command -v gitleaks >/dev/null || { echo "Instala gitleaks: https://github.com/gitleaks/gitleaks"; exit 1; }
