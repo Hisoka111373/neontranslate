@@ -191,4 +191,20 @@
     <string name="vm_ocr_failed_status">ОШИБКА ЧТЕНИЯ ИЗОБРАЖЕНИЯ</string>
     <string name="btn_kawaii_voice">KAWAII-ГОЛОС</string>
     <string name="vm_kawaii_on">KAWAII-ГОЛОС ВКЛЮЧЁН</string>
+    <string name="neural_voices_header">KOKORO · НЕЙРО</string>
+    <string name="system_voices_header">СИСТЕМНЫЕ ГОЛОСА</string>
+    <string name="voice_neural_badge">НЕЙРО</string>
+    <string name="voice_neural_unsupported">Нейромодель поддерживает 9 языков; для этого будет использован системный голос.</string>
+    <string name="settings_privacy">КОНФИДЕНЦИАЛЬНОСТЬ</string>
+    <string name="settings_privacy_desc">Онлайн-перевод отправляет текст в MyMemory или на ваш сервер LibreTranslate. История и модели остаются на этом устройстве.</string>
+    <string name="settings_version">ВЕРСИЯ %1$s</string>
+    <string name="note_cached">Мгновенный результат из кэша.</string>
+    <string name="note_same_language">Исходный и целевой языки совпадают.</string>
+    <string name="note_already_target">Текст уже на целевом языке.</string>
+    <string name="note_offline_fallback">Нет сети: использованы локальные движки.</string>
+    <string name="note_online_service">Сервис: %1$s · текст отправляется третьей стороне.</string>
+    <string name="note_mlkit">Модель Google на устройстве.</string>
+    <string name="note_dictionary_phrase">Встроенный базовый перевод.</string>
+    <string name="note_dictionary_words">Базовый пословный перевод.</string>
+    <string name="note_local_model">Переведено на устройстве · %1$s</string>
 </resources>

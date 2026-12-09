@@ -191,4 +191,20 @@
     <string name="vm_ocr_failed_status">خطأ في قراءة الصورة</string>
     <string name="btn_kawaii_voice">صوت كاواي</string>
     <string name="vm_kawaii_on">تم تفعيل صوت كاواي</string>
+    <string name="neural_voices_header">KOKORO · عصبي</string>
+    <string name="system_voices_header">أصوات النظام</string>
+    <string name="voice_neural_badge">عصبي</string>
+    <string name="voice_neural_unsupported">يغطي النموذج العصبي 9 لغات؛ ستُستخدم لهذه اللغة أصوات النظام.</string>
+    <string name="settings_privacy">الخصوصية</string>
+    <string name="settings_privacy_desc">ترسل الترجمات عبر الإنترنت النص إلى MyMemory أو إلى خادم LibreTranslate الخاص بك. يبقى السجل والنماذج على هذا الجهاز.</string>
+    <string name="settings_version">الإصدار %1$s</string>
+    <string name="note_cached">نتيجة فورية من ذاكرة التخزين المؤقت.</string>
+    <string name="note_same_language">لغة المصدر ولغة الهدف متطابقتان.</string>
+    <string name="note_already_target">النص موجود بالفعل بلغة الهدف.</string>
+    <string name="note_offline_fallback">دون اتصال: تم استخدام المحركات المحلية.</string>
+    <string name="note_online_service">الخدمة: %1$s · يُرسل النص إلى طرف ثالث.</string>
+    <string name="note_mlkit">نموذج Google على الجهاز.</string>
+    <string name="note_dictionary_phrase">ترجمة أساسية مدمجة.</string>
+    <string name="note_dictionary_words">ترجمة أساسية كلمة بكلمة.</string>
+    <string name="note_local_model">تمت الترجمة على الجهاز · %1$s</string>
 </resources>

@@ -191,4 +191,20 @@
     <string name="vm_ocr_failed_status">FEHLER BEIM LESEN DES BILDS</string>
     <string name="btn_kawaii_voice">KAWAII-STIMME</string>
     <string name="vm_kawaii_on">KAWAII-STIMME AN</string>
+    <string name="neural_voices_header">KOKORO · NEURONAL</string>
+    <string name="system_voices_header">SYSTEMSTIMMEN</string>
+    <string name="voice_neural_badge">NEURONAL</string>
+    <string name="voice_neural_unsupported">Das neuronale Modell deckt 9 Sprachen ab; für diese wird die Systemstimme verwendet.</string>
+    <string name="settings_privacy">DATENSCHUTZ</string>
+    <string name="settings_privacy_desc">Online-Übersetzungen senden den Text an MyMemory oder deinen LibreTranslate-Server. Verlauf und Modelle bleiben auf diesem Gerät.</string>
+    <string name="settings_version">VERSION %1$s</string>
+    <string name="note_cached">Sofortergebnis aus dem Cache.</string>
+    <string name="note_same_language">Quell- und Zielsprache sind identisch.</string>
+    <string name="note_already_target">Der Text ist bereits in der Zielsprache.</string>
+    <string name="note_offline_fallback">Offline: Es wurden lokale Engines verwendet.</string>
+    <string name="note_online_service">Dienst: %1$s · der Text wird an Dritte gesendet.</string>
+    <string name="note_mlkit">Google-Modell auf dem Gerät.</string>
+    <string name="note_dictionary_phrase">Eingebaute Basistübersetzung.</string>
+    <string name="note_dictionary_words">Einfache Wort-für-Wort-Übersetzung.</string>
+    <string name="note_local_model">Auf dem Gerät übersetzt · %1$s</string>
 </resources>

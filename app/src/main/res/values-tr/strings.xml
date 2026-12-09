@@ -191,4 +191,20 @@
     <string name="vm_ocr_failed_status">GÖRSEL OKUMA HATASI</string>
     <string name="btn_kawaii_voice">KAWAII SES</string>
     <string name="vm_kawaii_on">KAWAII SES AÇIK</string>
+    <string name="neural_voices_header">KOKORO · NÖRAL</string>
+    <string name="system_voices_header">SİSTEM SESLERİ</string>
+    <string name="voice_neural_badge">NÖRAL</string>
+    <string name="voice_neural_unsupported">Nöral model 9 dili kapsar; bu dil için sistem sesi kullanılacak.</string>
+    <string name="settings_privacy">GİZLİLİK</string>
+    <string name="settings_privacy_desc">Çevrimiçi çeviriler metni MyMemory’ye veya kendi LibreTranslate sunucunuza gönderir. Geçmiş ve modeller bu cihazda kalır.</string>
+    <string name="settings_version">SÜRÜM %1$s</string>
+    <string name="note_cached">Önbellekten anlık sonuç.</string>
+    <string name="note_same_language">Kaynak ve hedef dil aynı.</string>
+    <string name="note_already_target">Metin zaten hedef dilde.</string>
+    <string name="note_offline_fallback">Çevrimdışı: yerel motorlar kullanıldı.</string>
+    <string name="note_online_service">Hizmet: %1$s · metin üçüncü tarafa gönderilir.</string>
+    <string name="note_mlkit">Cihazda Google modeli.</string>
+    <string name="note_dictionary_phrase">Yerleşik temel çeviri.</string>
+    <string name="note_dictionary_words">Temel kelime kelime çeviri.</string>
+    <string name="note_local_model">Cihazda çevrildi · %1$s</string>
 </resources>

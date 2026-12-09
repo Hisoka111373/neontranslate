@@ -191,4 +191,20 @@
     <string name="vm_ocr_failed_status">画像の読み取りエラー</string>
     <string name="btn_kawaii_voice">かわいい声</string>
     <string name="vm_kawaii_on">かわいい声をオン</string>
+    <string name="neural_voices_header">KOKORO · ニューラル</string>
+    <string name="system_voices_header">システムの音声</string>
+    <string name="voice_neural_badge">ニューラル</string>
+    <string name="voice_neural_unsupported">ニューラルモデルは9言語に対応しています。この言語ではシステムの音声を使用します。</string>
+    <string name="settings_privacy">プライバシー</string>
+    <string name="settings_privacy_desc">オンライン翻訳では、テキストが MyMemory またはお使いの LibreTranslate サーバーに送信されます。履歴とモデルはこの端末にのみ保存されます。</string>
+    <string name="settings_version">バージョン %1$s</string>
+    <string name="note_cached">キャッシュから即時表示。</string>
+    <string name="note_same_language">原文と訳文の言語が同じです。</string>
+    <string name="note_already_target">テキストはすでに翻訳先の言語です。</string>
+    <string name="note_offline_fallback">オフライン: ローカルエンジンを使用しました。</string>
+    <string name="note_online_service">サービス: %1$s · テキストは第三者に送信されます。</string>
+    <string name="note_mlkit">端末上の Google モデル。</string>
+    <string name="note_dictionary_phrase">内蔵の基本翻訳。</string>
+    <string name="note_dictionary_words">基本的な単語ごとの翻訳。</string>
+    <string name="note_local_model">端末で翻訳 · %1$s</string>
 </resources>

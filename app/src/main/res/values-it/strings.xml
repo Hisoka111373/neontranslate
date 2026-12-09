@@ -191,4 +191,20 @@
     <string name="vm_ocr_failed_status">ERRORE DI LETTURA DELL\'IMMAGINE</string>
     <string name="btn_kawaii_voice">VOCE KAWAII</string>
     <string name="vm_kawaii_on">VOCE KAWAII ATTIVA</string>
+    <string name="neural_voices_header">KOKORO · NEURALE</string>
+    <string name="system_voices_header">VOCI DI SISTEMA</string>
+    <string name="voice_neural_badge">NEURALE</string>
+    <string name="voice_neural_unsupported">Il modello neurale copre 9 lingue; per questa verrà usata la voce di sistema.</string>
+    <string name="settings_privacy">PRIVACY</string>
+    <string name="settings_privacy_desc">Le traduzioni online inviano il testo a MyMemory o al tuo server LibreTranslate. Cronologia e modelli restano su questo dispositivo.</string>
+    <string name="settings_version">VERSIONE %1$s</string>
+    <string name="note_cached">Risultato immediato dalla cache.</string>
+    <string name="note_same_language">La lingua di origine e quella di destinazione sono uguali.</string>
+    <string name="note_already_target">Il testo è già nella lingua di destinazione.</string>
+    <string name="note_offline_fallback">Offline: sono stati usati i motori locali.</string>
+    <string name="note_online_service">Servizio: %1$s · il testo viene inviato a terzi.</string>
+    <string name="note_mlkit">Modello Google sul dispositivo.</string>
+    <string name="note_dictionary_phrase">Traduzione di base integrata.</string>
+    <string name="note_dictionary_words">Traduzione basica parola per parola.</string>
+    <string name="note_local_model">Tradotto sul dispositivo · %1$s</string>
 </resources>
