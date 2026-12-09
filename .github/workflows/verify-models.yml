@@ -1,0 +1,35 @@
+name: Verify model catalog
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/src/main/java/com/apkscode/neontranslate/ai/LocalModels.kt"
+      - "app/src/main/java/com/apkscode/neontranslate/voice/VoiceModels.kt"
+      - "scripts/verify-models.py"
+      - ".github/workflows/verify-models.yml"
+  pull_request:
+    paths:
+      - "app/src/main/java/com/apkscode/neontranslate/ai/LocalModels.kt"
+      - "app/src/main/java/com/apkscode/neontranslate/voice/VoiceModels.kt"
+      - "scripts/verify-models.py"
+      - ".github/workflows/verify-models.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 3"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Hugging Face
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verificar tamaños y SHA-256
+        run: python3 scripts/verify-models.py

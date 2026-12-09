@@ -1,0 +1,59 @@
+name: Bug
+description: Reportar un fallo de NeonTranslate
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por reportar. Para problemas de seguridad usa SECURITY.md, no este formulario.
+  - type: input
+    id: version
+    attributes:
+      label: Versión de la app
+      placeholder: "1.8.0"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Dispositivo y Android
+      placeholder: "Pixel 7, Android 15"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Modo de traducción
+      options:
+        - Automático
+        - Offline / IA local
+        - Online
+        - Básico
+        - No aplica
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+      placeholder: |
+        1. Abrir la app...
+        2. Escribir...
+        3. Ver el error...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Resultado esperado
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs o capturas
+      description: Pega `adb logcat` si lo tienes. No incluyas datos personales.
+      render: shell
+    validations:
+      required: false

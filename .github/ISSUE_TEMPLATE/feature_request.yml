@@ -1,0 +1,36 @@
+name: Mejora
+description: Proponer una idea o mejora
+title: "[Idea]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: ¿Qué problema resuelve?
+      description: Describe la situación actual y a quién afecta.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Propuesta
+      description: Cómo te gustaría que funcionara.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas consideradas
+    validations:
+      required: false
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Ámbito
+      options:
+        - label: Traducción offline / IA local
+        - label: Traducción online
+        - label: Voz (TTS)
+        - label: OCR / imagen
+        - label: Interfaz
+        - label: Compilación / CI

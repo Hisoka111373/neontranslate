@@ -1,0 +1,8 @@
+contact_links:
+  - name: Vulnerabilidad de seguridad
+    url: https://github.com/Hisoka111373/neontranslate/security/advisories/new
+    about: No publiques fallos de seguridad en issues.
+  - name: Documentación
+    url: https://github.com/Hisoka111373/neontranslate#readme
+    about: Léeme antes de abrir un issue.
+blank_issues_enabled: false

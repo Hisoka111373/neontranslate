@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Lint, tests y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Lint
+        run: ./gradlew --no-daemon lintDebug
+
+      - name: Tests unitarios
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Build debug
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Subir APK de debug
+        uses: actions/upload-artifact@v4
+        with:
+          name: neontranslate-debug
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
