@@ -1,12 +1,14 @@
-.PHONY: help test lint build check models secrets
+.PHONY: help test lint build bundle check models secrets version
 
 help:
 	@echo "test     - tests unitarios"
 	@echo "lint     - Android Lint"
 	@echo "build    - APK de debug"
-	@echo "check    - lint + tests + build"
+	@echo "bundle   - AAB de release (Play Store)"
+	@echo "check    - lint + tests + build + AAB"
 	@echo "models   - verifica el catálogo contra Hugging Face"
 	@echo "secrets  - busca secretos con gitleaks (si está instalado)"
+	@echo "version  - sube versionCode/versionName"
 
 test:
 	./gradlew testDebugUnitTest
@@ -17,10 +19,17 @@ lint:
 build:
 	./gradlew assembleDebug
 
-check: lint test build
+bundle:
+	./gradlew bundleRelease
+
+check: lint test build bundle
 
 models:
 	python3 scripts/verify-models.py
+
+version:
+	@test -n "$(BUMP)" || { echo "Uso: make version BUMP=patch|minor|major"; exit 1; }
+	python3 scripts/bump-version.py $(BUMP)
 
 secrets:
 	@command -v gitleaks >/dev/null || { echo "Instala gitleaks: https://github.com/gitleaks/gitleaks"; exit 1; }

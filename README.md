@@ -112,6 +112,9 @@ Configura estos secretos en **Settings → Secrets and variables → Actions**:
 El workflow firma el APK y crea la release con notas generadas. Nunca subas la
 keystore al repositorio.
 
+Para publicar en Google Play (AAB, ficha, Data safety y pruebas) consulta
+[PLAY_STORE.md](PLAY_STORE.md).
+
 ## Modelos y verificación
 
 Los modelos se descargan desde Hugging Face en el primer uso. El catálogo vive

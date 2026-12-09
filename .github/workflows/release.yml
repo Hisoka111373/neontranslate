@@ -37,17 +37,24 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
-      - name: Build release
+      - name: Build release (APK + AAB)
         env:
           NEON_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           NEON_STORE_PASSWORD: ${{ secrets.NEON_STORE_PASSWORD }}
           NEON_KEY_ALIAS: ${{ secrets.NEON_KEY_ALIAS }}
           NEON_KEY_PASSWORD: ${{ secrets.NEON_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon assembleRelease
+        run: ./gradlew --no-daemon assembleRelease bundleRelease
+
+      - name: Comprobar firma del AAB
+        run: |
+          test -f app/build/outputs/bundle/release/app-release.aab
+          echo "AAB generado: $(du -h app/build/outputs/bundle/release/app-release.aab | cut -f1)"
 
       - name: Publicar release
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/release/*.apk
+          files: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
           generate_release_notes: true
           fail_on_unmatched_files: true

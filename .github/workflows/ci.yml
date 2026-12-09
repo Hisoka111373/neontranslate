@@ -40,8 +40,8 @@ jobs:
       - name: Build debug
         run: ./gradlew --no-daemon assembleDebug
 
-      - name: Build release sin firma (R8)
-        run: ./gradlew --no-daemon assembleRelease
+      - name: Build release sin firma (R8) y AAB
+        run: ./gradlew --no-daemon assembleRelease bundleRelease
 
       - name: Subir APK de debug
         uses: actions/upload-artifact@v4
