@@ -31,7 +31,11 @@ object VoiceModels {
     const val PREFS = "neontranslate"
     const val KEY_NEURAL_ENABLED = "neural_enabled"
     const val NEURAL_PREFIX = "neural:"
-    private const val USER_AGENT = "NeonTranslate/1.8.0 (Android)"
+    const val KEY_KAWAII = "kawaii_voice"
+    /** Tono suave que se aplica sobre la voz kawaii (más alto sonaba a robot/ardilla). */
+    const val KAWAII_PITCH = 1.12f
+    const val KAWAII_RATE = 1.04f
+    private const val USER_AGENT = "NeonTranslate/1.8.1 (Android)"
 
     val kokoro = VoiceModelInfo(
         id = "kokoro-82m",
@@ -131,6 +135,29 @@ object VoiceModels {
 
     fun defaultVoiceFor(languageTag: String): NeuralVoice? =
         voicesFor(languageTag).firstOrNull()
+
+    /**
+     * Voz "kawaii" elegida a mano para cada idioma: las voces femeninas más
+     * jóvenes y brillantes del modelo. Si el idioma no tiene, usa la primera.
+     */
+    private val kawaiiIds = mapOf(
+        "en-US" to "af_sky", "en-GB" to "bf_lily", "es" to "ef_dora", "fr" to "ff_siwis",
+        "it" to "if_sara", "pt" to "pf_dora", "hi" to "hf_alpha", "zh" to "zf_xiaoni",
+        "ja" to "jf_tebukuro",
+    )
+
+    fun kawaiiVoiceFor(languageTag: String): NeuralVoice? {
+        val tag = languageTag.trim().lowercase(Locale.ROOT)
+        val key = if (base(tag) == "en") (if (tag.startsWith("en-gb")) "en-GB" else "en-US") else base(tag)
+        return voiceById(kawaiiIds[key]) ?: defaultVoiceFor(languageTag)
+    }
+
+    fun kawaiiEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_KAWAII, false)
+
+    fun setKawaii(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_KAWAII, value).apply()
+    }
 
     fun voiceFor(languageTag: String): String? =
         defaultVoiceFor(languageTag)?.id

@@ -23,7 +23,7 @@ data class OnlineResult(
  */
 object OnlineTranslator {
 
-    private const val USER_AGENT = "NeonTranslate/1.8.0 (Android)"
+    private const val USER_AGENT = "NeonTranslate/1.8.1 (Android)"
     private const val MYMEMORY_ENDPOINT = "https://api.mymemory.translated.net/get"
 
     suspend fun translate(text: String, source: String, target: String): OnlineResult {

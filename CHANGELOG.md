@@ -4,6 +4,32 @@ Todas las versiones relevantes de NeonTranslate se documentan aquí. El formato
 sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto
 usa [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.8.1] - 2026-12-11
+
+### Corregido
+
+- **Palabras equivocadas al traducir:** la detección automática de idioma daba
+  confianza alta a palabras cortas ambiguas ("de", "no", "a") y nunca consultaba a
+  ML Kit. Ahora, con poca evidencia o empate, la confianza baja y se usa el
+  identificador de ML Kit. Además las listas de palabras se comparaban sin tildes
+  contra texto con tildes ("qué", "não" nunca coincidían).
+- Si el servicio en línea devuelve el mismo texto (señal de idioma de origen
+  equivocado), se prueba el siguiente idioma candidato en lugar de mostrarlo.
+- **Voz que no sonaba:** un audio nuevo podía liberar el reproductor del anterior
+  (o avisar "terminó" antes de tiempo); ahora cada reproducción corta la anterior
+  limpiamente. Los textos largos se leen por frases (el modelo neuronal y el motor
+  del sistema fallaban en silencio con textos largos). Si falta la voz del idioma
+  en el dispositivo, se avisa en vez de quedarse mudo, y el motor del sistema se
+  reinicia una vez si dejó de responder.
+- Una voz neuronal elegida para otro idioma ya no lee el texto con el idioma
+  equivocado.
+
+### Añadido
+
+- **Voz kawaii renovada:** usa una voz neuronal joven y brillante por idioma
+  (Kokoro) con un toque suave de tono, en lugar de subir el tono a 1.55.
+  Se desactiva al elegir otra voz.
+
 ## [1.8.0] - 2026-12-09
 
 ### Seguridad

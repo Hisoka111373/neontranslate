@@ -207,4 +207,5 @@
     <string name="note_dictionary_phrase">Eingebaute Basistübersetzung.</string>
     <string name="note_dictionary_words">Einfache Wort-für-Wort-Übersetzung.</string>
     <string name="note_local_model">Auf dem Gerät übersetzt · %1$s</string>
+    <string name="vm_tts_lang_missing">The voice for this language is missing. Install it in device Settings > Text-to-speech.</string>
 </resources>

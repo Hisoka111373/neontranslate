@@ -207,4 +207,5 @@
     <string name="note_dictionary_phrase">Traduction de base intégrée.</string>
     <string name="note_dictionary_words">Traduction basique mot à mot.</string>
     <string name="note_local_model">Traduit sur l’appareil · %1$s</string>
+    <string name="vm_tts_lang_missing">The voice for this language is missing. Install it in device Settings > Text-to-speech.</string>
 </resources>

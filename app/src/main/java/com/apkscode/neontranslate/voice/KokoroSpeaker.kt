@@ -39,6 +39,7 @@ class KokoroSpeaker(
     private var track: AudioTrack? = null
     private var trackRate: Int = 24_000
     private var job: Job? = null
+    @Volatile private var generation = 0
 
     fun isReady(context: Context = appContext): Boolean = VoiceModels.isInstalled(context)
 
@@ -55,7 +56,12 @@ class KokoroSpeaker(
         val value = text.trim()
         if (value.isEmpty()) return
         val voice = VoiceModels.voiceById(voiceId) ?: VoiceModels.defaultVoiceFor(languageTag) ?: return
+        // Corta de inmediato lo anterior: así el job viejo no puede liberar el
+        // AudioTrack del nuevo ni avisar "terminó" cuando ya empezó otra frase.
+        val mine = ++generation
         job?.cancel()
+        runCatching { engine?.cancel() }
+        releaseTrack()
         job = scope.launch {
             var started = false
             var frames = 0L
@@ -64,26 +70,29 @@ class KokoroSpeaker(
             try {
                 val tts = ensureEngine()
                 val options = SynthesisOptions(voiceId = voice.id, locale = voice.locale)
-                tts.synthesizeStream(value, options).collect { chunk ->
-                    if (!isActive) throw CancellationException()
-                    val samples = chunk.samples
-                    if (samples.isEmpty()) return@collect
-                    val player = ensureTrack(chunk.sampleRateHz, rate, pitch)
-                    if (!started) {
-                        started = true
-                        notify(true, null)
-                    }
-                    var offset = 0
-                    while (offset < samples.size && isActive) {
-                        val written = player.write(
-                            samples,
-                            offset,
-                            samples.size - offset,
-                            AudioTrack.WRITE_BLOCKING,
-                        )
-                        if (written <= 0) break
-                        offset += written
-                        frames += written.toLong()
+                // Frases cortas: el modelo se queda mudo o falla con textos largos.
+                for (piece in SpeechText.split(value, 180)) {
+                    tts.synthesizeStream(piece, options).collect { chunk ->
+                        if (!isActive || mine != generation) throw CancellationException()
+                        val samples = chunk.samples
+                        if (samples.isEmpty()) return@collect
+                        val player = ensureTrack(chunk.sampleRateHz, rate, pitch)
+                        if (!started) {
+                            started = true
+                            notify(true, null)
+                        }
+                        var offset = 0
+                        while (offset < samples.size && isActive && mine == generation) {
+                            val written = player.write(
+                                samples,
+                                offset,
+                                samples.size - offset,
+                                AudioTrack.WRITE_BLOCKING,
+                            )
+                            if (written <= 0) break
+                            offset += written
+                            frames += written.toLong()
+                        }
                     }
                 }
                 if (started) {
@@ -96,12 +105,14 @@ class KokoroSpeaker(
             } catch (e: Exception) {
                 if (started) playbackFailed = true else fallback = true
             } finally {
-                releaseTrack()
-                if (fallback) {
-                    resetEngine()
-                    main.post { onLoadFailed() }
-                } else if (started) {
-                    notify(false, if (playbackFailed) VoiceFailure.PLAYBACK_FAILED else null)
+                if (mine == generation) {
+                    releaseTrack()
+                    if (fallback) {
+                        resetEngine()
+                        main.post { onLoadFailed() }
+                    } else if (started) {
+                        notify(false, if (playbackFailed) VoiceFailure.PLAYBACK_FAILED else null)
+                    }
                 }
             }
         }
@@ -198,6 +209,7 @@ class KokoroSpeaker(
     }
 
     fun stop() {
+        generation++
         job?.cancel()
         job = null
         runCatching { engine?.cancel() }
@@ -206,6 +218,7 @@ class KokoroSpeaker(
     }
 
     fun shutdown() {
+        generation++
         job?.cancel()
         job = null
         runCatching { engine?.cancel() }

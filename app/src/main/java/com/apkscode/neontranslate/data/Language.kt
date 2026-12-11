@@ -207,7 +207,9 @@ object LanguageDetector {
         val tokens = normalized.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }.toSet()
         val scored = latinWords.mapNotNull { (lang, words) ->
             var score = 0f
-            words.forEach { word ->
+            words.forEach { raw ->
+                // El texto se normaliza sin tildes; las palabras también, o "qué"/"não" nunca coinciden.
+                val word = normalize(raw)
                 if (word.contains(' ')) {
                     if (normalized.contains(word)) score += 2.5f
                 } else if (word in tokens) {
@@ -220,8 +222,14 @@ object LanguageDetector {
 
         if (scored.isEmpty()) return listOf(Detection("en", 0.35f))
         val maxScore = scored.first().second
+        val runnerUp = scored.getOrNull(1)?.second ?: 0f
+        // Palabras cortas como "de", "no" o "a" existen en muchos idiomas. Si la
+        // evidencia es poca o hay un empate, la confianza queda baja para que se
+        // consulte al identificador de ML Kit en vez de fiarnos de la primera.
+        val ambiguous = maxScore < 2f || runnerUp >= maxScore * 0.75f
+        val ceiling = if (ambiguous) 0.6f else 0.95f
         return scored.map { (lang, score) ->
-            Detection(lang, (0.4f + 0.55f * (score / maxScore)).coerceIn(0.4f, 0.95f))
+            Detection(lang, (0.4f + 0.55f * (score / maxScore)).coerceIn(0.4f, ceiling))
         }
     }
 

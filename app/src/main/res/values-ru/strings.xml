@@ -207,4 +207,5 @@
     <string name="note_dictionary_phrase">Встроенный базовый перевод.</string>
     <string name="note_dictionary_words">Базовый пословный перевод.</string>
     <string name="note_local_model">Переведено на устройстве · %1$s</string>
+    <string name="vm_tts_lang_missing">The voice for this language is missing. Install it in device Settings > Text-to-speech.</string>
 </resources>

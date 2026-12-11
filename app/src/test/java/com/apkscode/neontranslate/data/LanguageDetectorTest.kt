@@ -34,4 +34,16 @@ class LanguageDetectorTest {
     fun `empty text defaults to english`() {
         assertEquals("en", LanguageDetector.detect("   ").code)
     }
+
+    @Test
+    fun `short ambiguous words get low confidence`() {
+        // "de" existe en español, francés, alemán, portugués... no debe parecer seguro.
+        assert(LanguageDetector.detect("de").confidence < 0.9f)
+        assert(LanguageDetector.detect("no").confidence < 0.9f)
+    }
+
+    @Test
+    fun `clear sentences keep high confidence`() {
+        assert(LanguageDetector.detect("el perro y la casa de mi madre es muy grande").confidence >= 0.9f)
+    }
 }

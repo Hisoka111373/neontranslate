@@ -207,4 +207,5 @@
     <string name="note_dictionary_phrase">내장 기본 번역.</string>
     <string name="note_dictionary_words">기본 단어별 번역.</string>
     <string name="note_local_model">기기에서 번역됨 · %1$s</string>
+    <string name="vm_tts_lang_missing">The voice for this language is missing. Install it in device Settings > Text-to-speech.</string>
 </resources>

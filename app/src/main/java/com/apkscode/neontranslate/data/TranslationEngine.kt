@@ -252,6 +252,15 @@ object TranslationEngine {
         for (candidate in detections.take(3)) {
             try {
                 val translated = translateOnline(input, candidate.code, targetCode)
+                // Si "traduce" devolviendo el mismo texto, el idioma de origen
+                // casi seguro es otro: probamos el siguiente candidato.
+                val unchanged = candidate.code != targetCode &&
+                    translated.text.trim().equals(input.trim(), ignoreCase = true) &&
+                    input.any { it.isLetter() }
+                if (unchanged) {
+                    errors.add("El servicio devolvió el mismo texto (idioma de origen ${candidate.code}).")
+                    continue
+                }
                 if (translated.text.isNotBlank()) {
                     return TranslationResult(
                         text = translated.text,

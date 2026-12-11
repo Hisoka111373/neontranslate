@@ -10,6 +10,7 @@ import java.util.Locale
 enum class VoiceFailure {
     ENGINE_UNAVAILABLE,
     PLAYBACK_FAILED,
+    LANGUAGE_UNAVAILABLE,
 }
 
 data class VoiceOption(
@@ -39,11 +40,18 @@ class VoiceSpeaker(
         val rate: Float,
         val pitch: Float,
         val voiceName: String?,
+        val retried: Boolean = false,
     )
+
+    @Volatile private var lastUtterance: String? = null
 
     private val progressListener = object : UtteranceProgressListener() {
         override fun onStart(utteranceId: String?) = notify(true, null)
-        override fun onDone(utteranceId: String?) = notify(false, null)
+
+        // El texto se manda en varias partes: solo la última termina la reproducción.
+        override fun onDone(utteranceId: String?) {
+            if (utteranceId == lastUtterance) notify(false, null)
+        }
 
         @Deprecated("Deprecated in Java")
         override fun onError(utteranceId: String?) =
@@ -114,8 +122,14 @@ class VoiceSpeaker(
         val explicitNeural = item.voiceName?.startsWith(VoiceModels.NEURAL_PREFIX) == true
         if (!explicitNeural && item.voiceName?.isNotBlank() == true) return false
         if (!VoiceModels.isInstalled(appContext) || !VoiceModels.enabled(appContext)) return false
-        val chosen = VoiceModels.voiceById(VoiceModels.neuralVoiceId(item.voiceName))
+        val kawaii = VoiceModels.kawaiiEnabled(appContext)
+        var chosen = VoiceModels.voiceById(VoiceModels.neuralVoiceId(item.voiceName))
+        // Una voz elegida para otro idioma leía el texto con acento y palabras
+        // equivocadas: solo se respeta si coincide con el idioma que se va a leer.
+        val wanted = item.languageTag.trim().substringBefore('-').substringBefore('_').lowercase()
+        if (chosen != null && chosen.language != wanted) chosen = null
         if (chosen == null && !VoiceModels.supports(item.languageTag)) return false
+        if (chosen == null && kawaii) chosen = VoiceModels.kawaiiVoiceFor(item.languageTag)
         val speaker = neural ?: KokoroSpeaker(appContext, onStateChange).also { neural = it }
         speaker.speak(
             text = item.text,
@@ -149,23 +163,47 @@ class VoiceSpeaker(
         } else {
             resolveLocale(tts, requested)
         }
-        runCatching { tts.language = locale }
+        val langResult = runCatching { tts.setLanguage(locale) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+            // Sin datos de voz para este idioma el motor se queda callado: avisamos en vez de fallar en silencio.
+            notify(false, VoiceFailure.LANGUAGE_UNAVAILABLE)
+            return
+        }
         if (chosenVoice != null) {
             runCatching { tts.voice = chosenVoice }
         } else {
             bestVoice(tts, locale)?.let { runCatching { tts.voice = it } }
         }
 
+        val kawaii = VoiceModels.kawaiiEnabled(appContext)
         runCatching { tts.setSpeechRate(item.rate.coerceIn(0.5f, 2.0f)) }
-        runCatching { tts.setPitch(item.pitch.coerceIn(0.5f, 2.0f)) }
+        runCatching { tts.setPitch((if (kawaii) maxOf(item.pitch, 1.3f) else item.pitch).coerceIn(0.5f, 2.0f)) }
 
-        val utteranceId = "neontranslate-${System.nanoTime()}"
-        val result = runCatching {
-            tts.speak(item.text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-        }.getOrDefault(TextToSpeech.ERROR)
+        // El motor rechaza textos largos: se envían por partes en cola.
+        val limit = runCatching { TextToSpeech.getMaxSpeechInputLength() }.getOrDefault(3000)
+        val parts = SpeechText.split(item.text, minOf(limit - 50, 600).coerceAtLeast(100))
+        if (parts.isEmpty()) return
+        val batch = System.nanoTime()
+        var result = TextToSpeech.SUCCESS
+        parts.forEachIndexed { index, part ->
+            val id = "neontranslate-$batch-$index"
+            if (index == parts.lastIndex) lastUtterance = id
+            val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            val r = runCatching { tts.speak(part, mode, null, id) }.getOrDefault(TextToSpeech.ERROR)
+            if (r != TextToSpeech.SUCCESS) result = r
+        }
 
         if (result != TextToSpeech.SUCCESS) {
-            notify(false, VoiceFailure.PLAYBACK_FAILED)
+            // El motor pudo haber muerto en segundo plano: lo reiniciamos una vez.
+            if (!item.retried) {
+                runCatching { tts.shutdown() }
+                engine = null
+                ready = false
+                pending = item.copy(retried = true)
+                init()
+            } else {
+                notify(false, VoiceFailure.PLAYBACK_FAILED)
+            }
         } else {
             notify(true, null)
         }

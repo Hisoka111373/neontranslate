@@ -631,6 +631,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
     private fun voiceFailureRes(failure: VoiceFailure): Int = when (failure) {
         VoiceFailure.ENGINE_UNAVAILABLE -> R.string.vm_tts_unavailable
         VoiceFailure.PLAYBACK_FAILED -> R.string.vm_tts_play_failed
+        VoiceFailure.LANGUAGE_UNAVAILABLE -> R.string.vm_tts_lang_missing
     }
 
     fun loadVoices(context: Context) {
@@ -641,6 +642,7 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun onVoiceSelected(name: String) {
+        if (name.isNotBlank()) VoiceModels.setKawaii(getApplication<Application>(), false)
         prefs.edit().putString("voice_name", name).apply()
         _uiState.update { it.copy(voiceName = name) }
     }
@@ -673,8 +675,11 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun applyKawaiiVoice(context: Context) {
-        onSpeechRate(1.12f)
-        onSpeechPitch(1.55f)
+        // Voz neuronal joven y brillante + un toque suave de tono (antes 1.55 sonaba a ardilla).
+        VoiceModels.setKawaii(context, true)
+        onVoiceSelected("")
+        onSpeechRate(VoiceModels.KAWAII_RATE)
+        onSpeechPitch(VoiceModels.KAWAII_PITCH)
         _uiState.update { it.copy(status = str(R.string.vm_kawaii_on)) }
         testVoice(context)
     }
