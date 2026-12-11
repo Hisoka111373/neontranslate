@@ -208,4 +208,5 @@
     <string name="note_dictionary_words">बुनियादी शब्द-दर-शब्द अनुवाद।</string>
     <string name="note_local_model">डिवाइस पर अनुवादित · %1$s</string>
     <string name="vm_tts_lang_missing">The voice for this language is missing. Install it in device Settings > Text-to-speech.</string>
+    <string name="process_text_label">Translate with NeonTranslate</string>
 </resources>

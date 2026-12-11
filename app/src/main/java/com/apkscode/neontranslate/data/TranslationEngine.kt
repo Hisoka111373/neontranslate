@@ -17,6 +17,7 @@ import android.view.translation.TranslationSpec
 import android.view.translation.Translator
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import com.apkscode.neontranslate.BuildConfig
 import com.apkscode.neontranslate.LocaleHelper
 import com.apkscode.neontranslate.R
 import com.apkscode.neontranslate.ai.LiteRtTranslator
@@ -171,12 +172,23 @@ object TranslationEngine {
             )
 
             TranslationMode.AUTO -> {
-                val onlineResult = if (online) {
+                // Sin servidor LibreTranslate propio, ML Kit (red neuronal en el
+                // dispositivo) traduce mejor y más estable que MyMemory: va primero.
+                val mlFirst = if (BuildConfig.LIBRE_TRANSLATE_URL.isBlank()) {
+                    mlKit(context, input, detections, sourceCode, targetCode, allowDownload = online)
+                } else {
+                    null
+                }
+                val onlineResult = if (mlFirst != null) {
+                    null
+                } else if (online) {
                     online(context, input, detections, sourceCode, targetCode)
                 } else {
                     null
                 }
-                if (
+                if (mlFirst != null) {
+                    mlFirst
+                } else if (
                     onlineResult != null &&
                     onlineResult.error == null &&
                     onlineResult.text.isNotBlank()
@@ -290,16 +302,14 @@ object TranslationEngine {
         )
     }
 
-    private suspend fun offline(
+    private suspend fun mlKit(
         context: Context,
         input: String,
         detections: List<Detection>,
         sourceCode: String,
         targetCode: String,
         allowDownload: Boolean,
-    ): TranslationResult {
-        val detected = detections.first()
-
+    ): TranslationResult? {
         for (candidate in detections) {
             if (candidate.code == targetCode) continue
             if (!MlKitTranslator.supports(candidate.code) || !MlKitTranslator.supports(targetCode)) continue
@@ -321,6 +331,20 @@ object TranslationEngine {
                 )
             }
         }
+        return null
+    }
+
+    private suspend fun offline(
+        context: Context,
+        input: String,
+        detections: List<Detection>,
+        sourceCode: String,
+        targetCode: String,
+        allowDownload: Boolean,
+    ): TranslationResult {
+        val detected = detections.first()
+
+        mlKit(context, input, detections, sourceCode, targetCode, allowDownload)?.let { return it }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             for (candidate in detections) {

@@ -208,4 +208,5 @@
     <string name="note_dictionary_words">Traducción básica palabra por palabra.</string>
     <string name="note_local_model">Traducido en el dispositivo · %1$s</string>
     <string name="vm_tts_lang_missing">Falta la voz de este idioma. Instálala en Ajustes del dispositivo > Texto a voz.</string>
+    <string name="process_text_label">Traducir con NeonTranslate</string>
 </resources>

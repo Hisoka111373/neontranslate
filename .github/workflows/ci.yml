@@ -49,3 +49,47 @@ jobs:
           name: neontranslate-debug
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
+
+  publish-apk:
+    name: Publicar APK en apk/
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Descargar APK compilado
+        uses: actions/download-artifact@v4
+        with:
+          name: neontranslate-debug
+          path: dl
+
+      - name: Copiar a apk/ y confirmar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          FILE="NeonTranslate-${VERSION}-debug.apk"
+          SIZE=$(stat -c %s dl/*.apk)
+          mkdir -p apk
+          rm -f apk/NeonTranslate-*.apk apk/LEEME.md
+          if [ "$SIZE" -le 95000000 ]; then
+            cp dl/*.apk "apk/$FILE"
+          else
+            # GitHub rechaza archivos de más de 100 MB en el repositorio: va como adjunto de una release.
+            cp dl/*.apk "/tmp/$FILE"
+            gh release delete "apk-v${VERSION}" --yes --cleanup-tag 2>/dev/null || true
+            gh release create "apk-v${VERSION}" "/tmp/$FILE" --title "APK ${VERSION}" --notes "APK de depuración ${VERSION}."
+            printf 'El APK pesa más de 100 MB y no cabe en el repositorio.\n\nDescárgalo aquí: https://github.com/%s/releases/tag/apk-v%s\n' "$GITHUB_REPOSITORY" "$VERSION" > apk/LEEME.md
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: APK ${VERSION} [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi

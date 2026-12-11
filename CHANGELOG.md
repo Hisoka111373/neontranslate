@@ -4,6 +4,25 @@ Todas las versiones relevantes de NeonTranslate se documentan aquí. El formato
 sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto
 usa [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.9.0] - 2026-12-11
+
+### Añadido
+
+- **Traducir desde cualquier app:** al seleccionar texto aparece «Traducir con
+  NeonTranslate», y también se puede compartir texto hacia la app.
+- El APK de depuración se publica automáticamente en la carpeta `apk/` (o como
+  adjunto de una release si pesa más de 100 MB) tras cada compilación correcta.
+
+### Mejorado
+
+- **Modo AUTO:** sin servidor LibreTranslate propio, traduce primero con ML Kit
+  (red neuronal en el dispositivo) y deja MyMemory como respaldo.
+- **OCR:** los renglones de un mismo párrafo se unen antes de traducir (y se
+  reparan las palabras partidas con guion); antes se traducía renglón por
+  renglón y se rompían las frases.
+- **Dictado con idioma automático:** el reconocedor recibe los idiomas probables
+  (app, destino e inglés) en lugar de suponer el idioma de la app.
+
 ## [1.8.1] - 2026-12-11
 
 ### Corregido

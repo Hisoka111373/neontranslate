@@ -24,7 +24,7 @@ object ImageTextRecognizer {
         val latinText = recognizerText(latin, image)
         if (latinText.letterCount() >= 3 && latinText.latinRatio() >= 0.6f) {
             latin.close()
-            return latinText
+            return reflow(latinText)
         }
 
         val clients = listOf(
@@ -40,7 +40,7 @@ object ImageTextRecognizer {
             if (text.letterCount() > best.letterCount()) best = text
         }
         clients.forEach { runCatching { it.close() } }
-        return best
+        return reflow(best)
     }
 
     private suspend fun recognizerText(recognizer: TextRecognizer, image: InputImage): String =
@@ -63,5 +63,48 @@ object ImageTextRecognizer {
                 it in '\u00C0'..'\u00FF'
         }
         return latin.toFloat() / letters
+    }
+
+    private val sentenceEnd = charArrayOf('.', '!', '?', ':', ';', '。', '！', '？', '…', ')', '」', '”')
+    private val bullet = Regex("^([-•*·▪●]|\\d{1,2}[.)])\\s")
+
+    private fun isCjk(c: Char): Boolean =
+        c in '\u3040'..'\u30FF' || c in '\u4E00'..'\u9FFF' || c in '\uAC00'..'\uD7AF'
+
+    /**
+     * El OCR devuelve un salto de línea por cada renglón de la imagen. Traducir renglón por
+     * renglón rompe las frases ("la casa / es grande"), así que se unen los renglones de
+     * un mismo párrafo, se reparan las palabras partidas con guion y se respetan listas
+     * y párrafos.
+     */
+    internal fun reflow(raw: String): String {
+        val lines = raw.replace("\r", "").split("\n").map { it.trim() }
+        val out = StringBuilder()
+        var prev: String? = null
+        for (line in lines) {
+            if (line.isEmpty()) {
+                if (out.isNotEmpty() && !out.endsWith("\n\n")) out.append("\n\n")
+                prev = null
+                continue
+            }
+            val before = prev
+            if (before != null) {
+                val wrapped = before.length >= 20 &&
+                    before.last() !in sentenceEnd &&
+                    !bullet.containsMatchIn(line)
+                when {
+                    wrapped && before.endsWith("-") && before.length > 1 &&
+                        before[before.length - 2].isLetter() && line.first().isLowerCase() -> {
+                        out.setLength(out.length - 1)
+                    }
+                    wrapped && (isCjk(before.last()) || isCjk(line.first())) -> Unit
+                    wrapped -> out.append(' ')
+                    else -> out.append('\n')
+                }
+            }
+            out.append(line)
+            prev = line
+        }
+        return out.toString().trim()
     }
 }

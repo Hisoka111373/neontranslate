@@ -35,7 +35,7 @@ object VoiceModels {
     /** Tono suave que se aplica sobre la voz kawaii (más alto sonaba a robot/ardilla). */
     const val KAWAII_PITCH = 1.12f
     const val KAWAII_RATE = 1.04f
-    private const val USER_AGENT = "NeonTranslate/1.8.1 (Android)"
+    private const val USER_AGENT = "NeonTranslate/1.9.0 (Android)"
 
     val kokoro = VoiceModelInfo(
         id = "kokoro-82m",

@@ -208,4 +208,5 @@
     <string name="note_dictionary_words">基础逐词翻译。</string>
     <string name="note_local_model">已在设备上翻译 · %1$s</string>
     <string name="vm_tts_lang_missing">The voice for this language is missing. Install it in device Settings > Text-to-speech.</string>
+    <string name="process_text_label">Translate with NeonTranslate</string>
 </resources>

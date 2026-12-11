@@ -1,6 +1,7 @@
 package com.apkscode.neontranslate
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.LocaleList
@@ -13,7 +14,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.activity.viewModels
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.apkscode.neontranslate.ui.TranslateViewModel
 import com.apkscode.neontranslate.ui.TranslateScreen
 import com.apkscode.neontranslate.ui.theme.LocalNeon
 import com.apkscode.neontranslate.ui.theme.NeonAppearance
@@ -36,6 +39,30 @@ object LocaleHelper {
 }
 
 class MainActivity : ComponentActivity() {
+    private val translateViewModel: TranslateViewModel by viewModels()
+
+    /** Lee el texto que otra app compartió o seleccionó ("Traducir con NeonTranslate"). */
+    private fun handleIncoming(intent: Intent?) {
+        intent ?: return
+        val text = when (intent.action) {
+            Intent.ACTION_PROCESS_TEXT ->
+                intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
+            Intent.ACTION_SEND ->
+                if (intent.type?.startsWith("text/") == true) intent.getStringExtra(Intent.EXTRA_TEXT) else null
+            else -> null
+        }
+        if (!text.isNullOrBlank()) {
+            translateViewModel.receiveExternalText(this, text)
+            // Evita traducir otra vez al girar la pantalla o recrear la actividad.
+            setIntent(Intent(this, MainActivity::class.java))
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIncoming(intent)
+    }
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.wrap(newBase))
     }
@@ -43,6 +70,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val activity = this
+        if (savedInstanceState == null) handleIncoming(intent)
         setContent {
             var settings by remember { mutableStateOf(SettingsStore.load(activity)) }
             val dark = when (settings.appearance) {

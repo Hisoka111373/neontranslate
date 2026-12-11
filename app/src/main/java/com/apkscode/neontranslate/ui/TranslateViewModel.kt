@@ -315,6 +315,14 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** Texto recibido desde otra app (menú "Traducir" al seleccionar texto o compartir). */
+    fun receiveExternalText(context: Context, text: String) {
+        val value = text.trim().take(5000)
+        if (value.isEmpty()) return
+        onInput(value)
+        translate(context.applicationContext)
+    }
+
     fun onSource(code: String) {
         prefs.edit().putString("source", code).apply()
         _uiState.update { it.copy(source = code) }
@@ -879,6 +887,15 @@ class TranslateViewModel(application: Application) : AndroidViewModel(applicatio
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, locale.toLanguageTag())
             if (Build.VERSION.SDK_INT >= 34 && state.source == "auto") {
                 putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+                // Con "auto" el reconocedor suponía el idioma de la app y escribía palabras
+                // equivocadas: le damos los idiomas probables (app, destino, inglés).
+                val allowed = arrayListOf(locale.toLanguageTag(), state.target, "en-US")
+                    .filter { it.isNotBlank() && it != "auto" }
+                    .distinct()
+                putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES,
+                    ArrayList(allowed),
+                )
             }
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, offline)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
