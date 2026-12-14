@@ -134,7 +134,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
     implementation("com.google.mediapipe:tasks-audio:1.3.0")
