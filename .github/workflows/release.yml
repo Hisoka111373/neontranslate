@@ -51,7 +51,7 @@ jobs:
           echo "AAB generado: $(du -h app/build/outputs/bundle/release/app-release.aab | cut -f1)"
 
       - name: Publicar release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             app/build/outputs/apk/release/*.apk
